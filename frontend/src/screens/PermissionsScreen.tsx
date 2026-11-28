@@ -357,7 +357,11 @@ export const PermissionsScreen: React.FC<PermissionsScreenProps> = ({
     try {
       const result = await requestAndVerifyVpnPermission();
 
-      if (result.granted) {
+    if (result.granted) {
+      const started = await protectionService
+        .startProtection()
+        .catch(() => false);
+      if (started) {
         updatePermission('vpn', true);
         showFeedback({
           title: '¡Filtro activado con éxito!',
@@ -366,6 +370,15 @@ export const PermissionsScreen: React.FC<PermissionsScreenProps> = ({
           mood: 'feliz',
         });
       } else {
+        updatePermission('vpn', false);
+        showFeedback({
+          title: 'No se pudo iniciar el filtro',
+          message:
+            'El permiso quedó autorizado, pero no se pudo iniciar el servicio VPN en el dispositivo. Intentá nuevamente.',
+          mood: 'nervioso',
+        });
+      }
+    } else {
         updatePermission('vpn', false);
         showFeedback({
           title: 'El filtro sigue desactivado',
