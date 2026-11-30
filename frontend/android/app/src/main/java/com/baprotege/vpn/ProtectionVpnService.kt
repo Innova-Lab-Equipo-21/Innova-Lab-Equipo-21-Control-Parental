@@ -15,8 +15,12 @@ import android.content.Intent
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import java.io.ByteArrayOutputStream
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -63,27 +67,27 @@ class ProtectionVpnService : VpnService(), Runnable {
             return
         }
 
+        if (VpnService.prepare(this) != null) {
+            Log.w(TAG, "⚠️ Permiso VPN no concedido aún; no se puede establecer el túnel.")
+            cleanupStoppedState()
+            return
+        }
+
         try {
-            // Configurar notificación en primer plano (Foreground Service)
             val notification = notificationManager.buildProtectionNotification(
                 isProtected = true,
                 domainCount = filterEngine.getBlockedDomainsCount()
             )
             startForeground(VpnNotificationManager.NOTIFICATION_ID, notification)
 
-            // Construir la interfaz de túnel VPN local
             val builder = Builder().apply {
                 setSession("BA Protege+ Local Filter")
-                // Dirección IP virtual local
                 addAddress("10.0.0.2", 32)
-                // Servidores DNS seguros
                 addDnsServer("1.1.1.1")
                 addDnsServer("8.8.8.8")
-                // Enrutamiento de paquetes DNS
                 addRoute("0.0.0.0", 0)
                 setBlocking(false)
 
-                // Excluir la propia app y servicios de Google para garantizar conectividad con backend, OAuth y FCM
                 try {
                     addDisallowedApplication(packageName)
                     addDisallowedApplication("com.google.android.gms")
@@ -97,26 +101,23 @@ class ProtectionVpnService : VpnService(), Runnable {
             if (vpnInterface != null) {
                 isRunning.set(true)
                 broadcastStatus(true)
-
-                // Iniciar hilo de procesamiento de paquetes
                 vpnThread = Thread(this, "BAProtegeVpnThread").apply { start() }
                 Log.i(TAG, "✅ Motor de protección VPN iniciado exitosamente.")
             } else {
                 Log.e(TAG, "❌ Error: No se pudo establecer la interfaz VPN.")
-                stopProtection()
+                cleanupStoppedState()
             }
         } catch (e: Exception) {
             Log.e(TAG, "❌ Excepción al iniciar la VPN: ${e.message}", e)
-            stopProtection()
+            cleanupStoppedState()
         }
     }
 
-    private fun stopProtection() {
-        if (!isRunning.get()) return
-
+    private fun cleanupStoppedState() {
         isRunning.set(false)
         try {
             vpnThread?.interrupt()
+            vpnThread = null
             vpnInterface?.close()
             vpnInterface = null
         } catch (e: Exception) {
@@ -129,9 +130,11 @@ class ProtectionVpnService : VpnService(), Runnable {
         Log.i(TAG, "🛑 Motor de protección VPN detenido.")
     }
 
-    /**
-     * Bucle principal de lectura y procesamiento de paquetes de red.
-     */
+    private fun stopProtection() {
+        if (!isRunning.get() && vpnInterface == null) return
+        cleanupStoppedState()
+    }
+
     override fun run() {
         val vpnFileDescriptor = vpnInterface?.fileDescriptor ?: return
         val inputStream = FileInputStream(vpnFileDescriptor)
@@ -143,7 +146,6 @@ class ProtectionVpnService : VpnService(), Runnable {
                 val length = inputStream.read(packet.array())
                 if (length > 0) {
                     packet.limit(length)
-                    // Procesar paquete IP / DNS e interceptar según reglas de LOTBA
                     processIpPacket(packet, outputStream)
                     packet.clear()
                 } else {
@@ -160,13 +162,263 @@ class ProtectionVpnService : VpnService(), Runnable {
         }
     }
 
-    /**
-     * Inspección básica de paquetes de red para filtrado de dominios.
-     */
     private fun processIpPacket(packet: ByteBuffer, outputStream: FileOutputStream) {
-        // En una implementación de producción aquí se analiza el payload DNS (puerto 53 UDP)
-        // y si el dominio coincide con filterEngine.isDomainBlocked(host), se descarta o retorna NXDOMAIN.
-        // Si no está bloqueado, se reenvía.
+    val data = packet.array()
+    val offset = packet.arrayOffset() + packet.position()
+    val length = packet.limit() - packet.position()
+    if (length < 28) return
+
+    // Solo IPv4 (versión 4)
+    val versionAndIhl = data[offset].toInt() and 0xFF
+    val version = versionAndIhl ushr 4
+    if (version != 4) return
+
+    val ipHeaderLength = (versionAndIhl and 0x0F) * 4
+    if (ipHeaderLength < 20 || length < ipHeaderLength + 8) return
+
+    // Protocolo UDP == 17
+    val protocol = data[offset + 9].toInt() and 0xFF
+    if (protocol != 17) {
+        // No es UDP: reenviar passthrough para no bloquear TCP/otros
+        synchronized(outputStream) {
+            outputStream.write(data, offset, length)
+        }
+        return
+    }
+
+    val udpOffset = offset + ipHeaderLength
+    val srcPort = ((data[udpOffset].toInt() and 0xFF) shl 8) or (data[udpOffset + 1].toInt() and 0xFF)
+    val dstPort = ((data[udpOffset + 2].toInt() and 0xFF) shl 8) or (data[udpOffset + 3].toInt() and 0xFF)
+    if (dstPort != 53) {
+        // No es DNS: reenviar passthrough
+        synchronized(outputStream) {
+            outputStream.write(data, offset, length)
+        }
+        return
+    }
+
+    val dnsOffset = udpOffset + 8
+    val dnsLength = length - (ipHeaderLength + 8)
+    if (dnsLength < 12) return
+
+    val qname = extractDnsQueryName(data, dnsOffset, dnsLength) ?: return
+    if (filterEngine.isDomainBlocked(qname)) {
+        val nxdomainPacket = buildDnsNxDomainIpPacket(
+            requestIp = data,
+            ipOffset = offset,
+            ipHeaderLength = ipHeaderLength,
+            udpOffset = udpOffset,
+            srcPort = srcPort,
+            dstPort = dstPort,
+            dnsOffset = dnsOffset,
+            dnsLength = dnsLength
+        )
+        if (nxdomainPacket != null) {
+            synchronized(outputStream) {
+                outputStream.write(nxdomainPacket)
+            }
+        }
+        return
+    }
+
+    // Dominio permitido: reenviar consulta DNS por socket protegido con fallback a 8.8.8.8
+    val dstIpBytes = ByteArray(4)
+    System.arraycopy(data, offset + 16, dstIpBytes, 0, 4)
+    val originalUpstream = InetAddress.getByAddress(dstIpBytes)
+    val fallbackUpstream = InetAddress.getByName("8.8.8.8")
+
+    val dnsPayload = ByteArray(dnsLength)
+    System.arraycopy(data, dnsOffset, dnsPayload, 0, dnsLength)
+
+    val dnsResponseBytes = queryUpstreamDnsWithFallback(
+        dnsPayload = dnsPayload,
+        primaryServer = originalUpstream,
+        fallbackServer = fallbackUpstream
+    ) ?: return
+
+    val responseIpPacket = buildIpUdpPacket(
+        srcIpBytes = dstIpBytes,
+        dstIpBytes = data.copyOfRange(offset + 12, offset + 16),
+        srcPort = 53,
+        dstPort = srcPort,
+        payload = dnsResponseBytes,
+        payloadLength = dnsResponseBytes.size
+    )
+    synchronized(outputStream) {
+        outputStream.write(responseIpPacket)
+    }
+}
+
+private fun extractDnsQueryName(buf: ByteArray, start: Int, len: Int): String? {
+    // Cabecera DNS = 12 bytes; pregunta inicia en start + 12
+    var pos = start + 12
+    val end = start + len
+    val labels = mutableListOf<String>()
+
+    while (pos < end) {
+        val labelLen = buf[pos].toInt() and 0xFF
+        if (labelLen == 0) {
+            return if (labels.isNotEmpty()) labels.joinToString(".") else null
+        }
+        // Puntero de compresión DNS (dos bits superiores en 1)
+        if ((labelLen and 0xC0) == 0xC0) return null
+        pos += 1
+        if (pos + labelLen > end) return null
+        labels.add(String(buf, pos, labelLen, Charsets.US_ASCII))
+        pos += labelLen
+    }
+    return null
+}
+
+private fun buildDnsNxDomainIpPacket(
+    requestIp: ByteArray,
+    ipOffset: Int,
+    ipHeaderLength: Int,
+    udpOffset: Int,
+    srcPort: Int,
+    dstPort: Int,
+    dnsOffset: Int,
+    dnsLength: Int
+): ByteArray? {
+    // Copiar cabecera DNS desde el inicio hasta el final de la primera pregunta (QNAME + QTYPE(2) + QCLASS(2))
+    var qEnd = dnsOffset + 12
+    val dnsEnd = dnsOffset + dnsLength
+    while (qEnd < dnsEnd) {
+        val l = requestIp[qEnd].toInt() and 0xFF
+        if (l == 0) {
+            qEnd += 5 // byte 0 + 2 bytes QTYPE + 2 bytes QCLASS
+            break
+        }
+        if ((l and 0xC0) == 0xC0) return null
+        qEnd += 1 + l
+    }
+    if (qEnd > dnsEnd) return null
+
+    val questionSectionLen = qEnd - dnsOffset
+    val dnsResponse = ByteArray(questionSectionLen)
+    System.arraycopy(requestIp, dnsOffset, dnsResponse, 0, questionSectionLen)
+
+    // Transaction ID se conserva igual; Flags: QR=1 (0x80), Opcode=0, AA=0, TC=0, RD=1 (0x01), RA=1 (0x80), RCODE=3 (NXDOMAIN)
+    dnsResponse[2] = 0x81.toByte()
+    dnsResponse[3] = 0x83.toByte()
+    // QDCOUNT = 1
+    dnsResponse[4] = 0x00
+    dnsResponse[5] = 0x01
+    // ANCOUNT, NSCOUNT, ARCOUNT = 0
+    for (i in 6..11) dnsResponse[i] = 0x00
+
+    val srcIp = requestIp.copyOfRange(ipOffset + 12, ipOffset + 16)
+    val dstIp = requestIp.copyOfRange(ipOffset + 16, ipOffset + 20)
+
+    return buildIpUdpPacket(
+        srcIpBytes = dstIp,
+        dstIpBytes = srcIp,
+        srcPort = dstPort,
+        dstPort = srcPort,
+        payload = dnsResponse,
+        payloadLength = dnsResponse.size
+    )
+}
+
+private fun buildIpUdpPacket(
+    srcIpBytes: ByteArray,
+    dstIpBytes: ByteArray,
+    srcPort: Int,
+    dstPort: Int,
+    payload: ByteArray,
+    payloadLength: Int
+): ByteArray {
+    val udpLength = 8 + payloadLength
+    val totalLength = 20 + udpLength
+    val out = ByteArray(totalLength)
+
+    // Cabecera IPv4 (20 bytes)
+    out[0] = 0x45.toByte() // Version 4, IHL 5 (20 bytes)
+    out[1] = 0x00
+    out[2] = ((totalLength ushr 8) and 0xFF).toByte()
+    out[3] = (totalLength and 0xFF).toByte()
+    out[4] = 0x00
+    out[5] = 0x01
+    out[6] = 0x00
+    out[7] = 0x00
+    out[8] = 64 // TTL
+    out[9] = 17 // UDP
+    out[10] = 0x00 // Checksum IP en 0 para cálculo
+    out[11] = 0x00
+    System.arraycopy(srcIpBytes, 0, out, 12, 4)
+    System.arraycopy(dstIpBytes, 0, out, 16, 4)
+
+    val ipChecksum = computeIpChecksum(out, 0, 20)
+    out[10] = ((ipChecksum ushr 8) and 0xFF).toByte()
+    out[11] = (ipChecksum and 0xFF).toByte()
+
+    // Cabecera UDP (8 bytes)
+    out[20] = ((srcPort ushr 8) and 0xFF).toByte()
+    out[21] = (srcPort and 0xFF).toByte()
+    out[22] = ((dstPort ushr 8) and 0xFF).toByte()
+    out[23] = (dstPort and 0xFF).toByte()
+    out[24] = ((udpLength ushr 8) and 0xFF).toByte()
+    out[25] = (udpLength and 0xFF).toByte()
+    out[26] = 0x00 // Checksum UDP 0 es válido en IPv4
+    out[27] = 0x00
+
+    System.arraycopy(payload, 0, out, 28, payloadLength)
+    return out
+}
+
+private fun computeIpChecksum(buf: ByteArray, offset: Int, length: Int): Int {
+    var sum = 0
+    var i = offset
+    val end = offset + length
+    while (i < end - 1) {
+        val word = ((buf[i].toInt() and 0xFF) shl 8) or (buf[i + 1].toInt() and 0xFF)
+        sum += word
+        i += 2
+    }
+    if (i < end) {
+        sum += ((buf[i].toInt() and 0xFF) shl 8)
+    }
+    while ((sum ushr 16) != 0) {
+        sum = (sum and 0xFFFF) + (sum ushr 16)
+    }
+    return sum.inv() and 0xFFFF
+}
+
+    private fun queryUpstreamDnsWithFallback(
+        dnsPayload: ByteArray,
+        primaryServer: InetAddress,
+        fallbackServer: InetAddress
+    ): ByteArray? {
+        sendDnsQuery(dnsPayload, primaryServer)?.let { return it }
+        if (primaryServer.hostAddress != fallbackServer.hostAddress) {
+            return sendDnsQuery(dnsPayload, fallbackServer)
+        }
+        return null
+    }
+
+    private fun sendDnsQuery(dnsPayload: ByteArray, server: InetAddress): ByteArray? {
+        var socket: DatagramSocket? = null
+        return try {
+            socket = DatagramSocket()
+            if (!protect(socket)) {
+                Log.w(TAG, "No se pudo proteger el socket DNS hacia ${server.hostAddress}")
+                return null
+            }
+            socket.soTimeout = 3000
+
+            val outPacket = DatagramPacket(dnsPayload, dnsPayload.size, server, 53)
+            socket.send(outPacket)
+
+            val respBuffer = ByteArray(1500)
+            val inPacket = DatagramPacket(respBuffer, respBuffer.size)
+            socket.receive(inPacket)
+
+            inPacket.data.copyOfRange(0, inPacket.length)
+        } catch (_: Exception) {
+            null
+        } finally {
+            socket?.close()
+        }
     }
 
     private fun broadcastStatus(active: Boolean) {
