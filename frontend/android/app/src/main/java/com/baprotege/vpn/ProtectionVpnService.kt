@@ -16,8 +16,12 @@ import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import java.io.ByteArrayOutputStream
+import java.io.ByteArrayOutputStream
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -62,6 +66,11 @@ class ProtectionVpnService : VpnService(), Runnable {
 
     private fun startProtection() {
         if (isRunning.get()) {
+            return
+        }
+
+        if (VpnService.prepare(this) != null) {
+            cleanupStoppedState()
             return
         }
 
