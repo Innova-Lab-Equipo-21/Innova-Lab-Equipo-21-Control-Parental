@@ -680,14 +680,57 @@ class ProtectionAccessibilityService : AccessibilityService() {
     // --------------------------------------------------------------------------
     // LÓGICA DE BLOQUEO DE SITIOS WEB EN NAVEGADORES
     // --------------------------------------------------------------------------
+    private fun isAddressBarCurrentlyEditing(root: AccessibilityNodeInfo?): Boolean {
+    if (root == null) return false
+    val urlIds = listOf(
+        "com.android.chrome:id/url_bar",
+        "com.android.chrome:id/search_box_text",
+        "org.chromium.chrome:id/url_bar",
+        "com.microsoft.emmx:id/url_bar",
+        "com.sec.android.app.sbrowser:id/location_bar_edit_text",
+        "com.opera.browser:id/url_field",
+        "com.brave.browser:id/url_bar"
+    )
+    for (id in urlIds) {
+        val nodes = root.findAccessibilityNodeInfosByViewId(id)
+        if (!nodes.isNullOrEmpty()) {
+            for (node in nodes) {
+                val editing = node.isFocused && node.isEditable
+                val currentText = node.text?.toString()?.trim().orEmpty()
+                node.recycle()
+                // Si está editando y no escribió explícitamente http:// o https://, es escritura/sugerencia previa a Enter
+                if (editing && !currentText.startsWith("http://", true) && !currentText.startsWith("https://", true)) {
+                    return true
+                }
+            }
+        }
+    }
+    return false
+}
     private fun checkAndBlockBrowserUrl(pkgName: String, event: AccessibilityEvent): Boolean {
+        if (isAddressBarCurrentlyEditing(rootInActiveWindow)) {
+        return false
+    }
         val rawUrl = findUrlInActiveWindow() ?: findUrlInEvent(event) ?: return false
-        val cleanHost = extractHost(rawUrl)
-        if (cleanHost.isEmpty() || !cleanHost.contains(".")) {
+        val trimmedRaw = rawUrl.trim()
+
+        // Evitar bloquear mientras el usuario solo escribió 1 o 2 caracteres o una frase con espacios
+        if (trimmedRaw.length <= 2 || trimmedRaw.contains(" ")) {
             return false
         }
 
-        // 1. PRIMERO: ¿Es una URL correspondiente a una aplicación bloqueada por el usuario (ej. YouTube, WhatsApp)?
+        val cleanHost = extractHost(trimmedRaw)
+        if (cleanHost.isEmpty() || !cleanHost.contains(".") || cleanHost.length < 4) {
+            return false
+        }
+
+        // Evitar casos donde el host no tiene un TLD mínimo plausible (ej. "f." o "x.")
+        val labels = cleanHost.split(".")
+        if (labels.size < 2 || labels.any { it.isEmpty() } || labels.last().length < 2) {
+            return false
+        }
+
+        // 1. PRIMERO: ¿Es una URL correspondiente a una aplicación bloqueada por el usuario?
         val matchedAppRule = findAppRuleForDomain(cleanHost)
         if (matchedAppRule != null) {
             if (isRuleLimitExceeded(this, matchedAppRule)) {
@@ -696,7 +739,7 @@ class ProtectionAccessibilityService : AccessibilityService() {
             }
         }
 
-        // 2. SEGUNDO: ¿Es un sitio web personalizado bloqueado por el usuario (ej. g1.globo.com)?
+        // 2. SEGUNDO: ¿Es un sitio web personalizado bloqueado por el usuario?
         if (isCustomDomainBlocked(cleanHost)) {
             blockSiteAttempt(cleanHost, isLotba = false, fromApp = null)
             return true
@@ -729,9 +772,11 @@ class ProtectionAccessibilityService : AccessibilityService() {
                 val nodes = root.findAccessibilityNodeInfosByViewId(id)
                 if (!nodes.isNullOrEmpty()) {
                     for (node in nodes) {
-                        val text = node.text?.toString()
-                        if (!text.isNullOrBlank()) {
-                            return text
+                        val candidate = node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                        node.recycle()
+                        if (candidate != null) {
+                            return candidate
                         }
                     }
                 }
@@ -744,11 +789,17 @@ class ProtectionAccessibilityService : AccessibilityService() {
     }
 
     private fun findUrlRecursively(node: AccessibilityNodeInfo?, depth: Int): String? {
-        if (node == null || depth > 8) return null
+        if (node == null || depth > 12) return null
         val viewId = node.viewIdResourceName?.lowercase() ?: ""
-        if (viewId.contains("url_bar") || viewId.contains("location_bar") || viewId.contains("search_box") || viewId.contains("address_bar")) {
-            val text = node.text?.toString()
-            if (!text.isNullOrBlank()) return text
+        if (
+            viewId.contains("url_bar") ||
+            viewId.contains("location_bar") ||
+            viewId.contains("search_box") ||
+            viewId.contains("address_bar")
+        ) {
+            val candidate = node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                ?: node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            if (candidate != null) return candidate
         }
         val childCount = node.childCount
         for (i in 0 until childCount) {
@@ -760,99 +811,6 @@ class ProtectionAccessibilityService : AccessibilityService() {
         return null
     }
 
-    private fun findUrlInEvent(event: AccessibilityEvent): String? {
-        val texts = event.text ?: return null
-        for (cs in texts) {
-            val str = cs?.toString()?.trim() ?: continue
-            if (str.contains(".") && !str.contains(" ") && (str.contains("http") || str.contains(".com") || str.contains(".net") || str.contains(".org") || str.contains(".bet") || str.contains(".ar") || str.contains(".br") || str.contains(".io"))) {
-                return str
-            }
-        }
-        return null
-    }
-
-    private fun extractHost(raw: String): String {
-        var s = raw.lowercase().trim()
-        if (s.startsWith("http://")) s = s.substring(7)
-        if (s.startsWith("https://")) s = s.substring(8)
-        if (s.startsWith("www.")) s = s.substring(4)
-        val slashIdx = s.indexOf('/')
-        if (slashIdx != -1) s = s.substring(0, slashIdx)
-        val colonIdx = s.indexOf(':')
-        if (colonIdx != -1) s = s.substring(0, colonIdx)
-        val qIdx = s.indexOf('?')
-        if (qIdx != -1) s = s.substring(0, qIdx)
-        return s.trim()
-    }
-
-    private fun isDomainBlocked(host: String): Boolean {
-        val cleanHost = extractHost(host)
-        if (cleanHost.isEmpty()) return false
-
-        try {
-            if (LotbaFilterEngine.getInstance(this).isDomainBlocked(cleanHost)) {
-                return true
-            }
-        } catch (_: Exception) {}
-
-        for (blocked in customBlockedDomains) {
-            val cleanBlocked = extractHost(blocked)
-            if (cleanBlocked.isNotEmpty()) {
-                if (cleanHost == cleanBlocked || cleanHost.endsWith(".$cleanBlocked")) {
-                    return true
-                }
-            }
-        }
-
-        return false
-    }
-
-    private fun cleanBrowserAddressBar(root: AccessibilityNodeInfo?) {
-        if (root == null) return
-        try {
-            // 1. Hacer clic en el botón de borrar/limpiar texto ("X") de Chrome si está visible
-            val clearIds = listOf(
-                "com.android.chrome:id/clear_button",
-                "com.android.chrome:id/delete_button",
-                "org.chromium.chrome:id/clear_button",
-                "com.microsoft.emmx:id/clear_button"
-            )
-            for (id in clearIds) {
-                val clearNodes = root.findAccessibilityNodeInfosByViewId(id)
-                if (!clearNodes.isNullOrEmpty()) {
-                    for (cn in clearNodes) {
-                        cn.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                        cn.recycle()
-                    }
-                }
-            }
-
-            // 2. Limpiar el texto directamente en el campo de la barra de direcciones
-            val urlIds = listOf(
-                "com.android.chrome:id/url_bar",
-                "com.android.chrome:id/search_box_text",
-                "org.chromium.chrome:id/url_bar",
-                "com.microsoft.emmx:id/url_bar"
-            )
-            for (id in urlIds) {
-                val urlNodes = root.findAccessibilityNodeInfosByViewId(id)
-                if (!urlNodes.isNullOrEmpty()) {
-                    for (un in urlNodes) {
-                        val args = android.os.Bundle().apply {
-                            putCharSequence(
-                                AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-                                ""
-                            )
-                        }
-                        un.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-                        un.recycle()
-                    }
-                }
-            }
-        } catch (e: Exception) {
-        }
-    }
-
     private fun blockSiteAttempt(domain: String, isLotba: Boolean = false, fromApp: String? = null) {
         val now = System.currentTimeMillis()
         if (now - lastBlockTimestamp < 1500) {
@@ -861,7 +819,6 @@ class ProtectionAccessibilityService : AccessibilityService() {
         lastBlockTimestamp = now
 
 
-        // 1. Limpiar la barra de direcciones en el navegador y retroceder
         cleanBrowserAddressBar(rootInActiveWindow)
         performGlobalAction(GLOBAL_ACTION_BACK)
 
@@ -876,7 +833,9 @@ class ProtectionAccessibilityService : AccessibilityService() {
                 isLotba = isLotba,
                 userMode = userMode,
                 fromApp = fromApp
-            )
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
             startActivity(intent)
         } catch (e: Exception) {
         }
