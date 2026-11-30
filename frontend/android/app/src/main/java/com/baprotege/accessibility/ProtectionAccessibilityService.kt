@@ -167,7 +167,6 @@ class ProtectionAccessibilityService : AccessibilityService() {
         fun setAntiUninstallEnabled(context: Context, enabled: Boolean) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             prefs.edit().putBoolean(KEY_ANTI_UNINSTALL, enabled).apply()
-            Log.i(TAG, "🔒 Antidesinstalación configurada en: $enabled")
         }
 
         /**
@@ -267,10 +266,8 @@ class ProtectionAccessibilityService : AccessibilityService() {
                         }
                     }
                 } catch (e: Exception) {
-                    Log.e(TAG, "Error parseando blocked_apps_json: ${e.message}")
                 }
             }
-            Log.i(TAG, "📱 Apps bloqueadas cargadas: ${blockedAppPackages.size} paquetes, ${blockedAppNames.size} nombres, ${blockedAppRules.size} reglas con límites")
         }
 
         fun getTodayUsageMinutes(context: Context, rule: BlockedAppRule): Long {
@@ -299,7 +296,6 @@ class ProtectionAccessibilityService : AccessibilityService() {
                         }
                     }
                 } catch (e: Exception) {
-                    Log.w(TAG, "Error leyendo UsageStatsManager: ${e.message}")
                 }
             }
 
@@ -449,7 +445,6 @@ class ProtectionAccessibilityService : AccessibilityService() {
                         }
                     }
                 } catch (e: Exception) {
-                    Log.e(TAG, "Error parseando blocked_domains_custom: ${e.message}")
                 }
             }
 
@@ -466,11 +461,9 @@ class ProtectionAccessibilityService : AccessibilityService() {
                         }
                     }
                 } catch (e: Exception) {
-                    Log.e(TAG, "Error parseando blocked_domains_lotba: ${e.message}")
                 }
             }
 
-            Log.i(TAG, "🌐 Dominios cargados: ${customBlockedDomains.size} personalizados, ${lotbaBlockedDomains.size} oficiales LOTBA")
         }
 
         fun isCustomDomainBlocked(host: String): Boolean {
@@ -522,7 +515,6 @@ class ProtectionAccessibilityService : AccessibilityService() {
                     }
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Error consultando AccessibilityManager: ${e.message}")
             }
 
             return try {
@@ -552,7 +544,6 @@ class ProtectionAccessibilityService : AccessibilityService() {
                 }
                 false
             } catch (e: Exception) {
-                Log.w(TAG, "Error consultando Settings.Secure: ${e.message}")
                 false
             }
         }
@@ -588,7 +579,6 @@ class ProtectionAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         isRunning.set(true)
         reloadRules(this)
-        Log.i(TAG, "✅ Servicio de accesibilidad BA Protege+ conectado y reglas cargadas.")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -628,7 +618,6 @@ class ProtectionAccessibilityService : AccessibilityService() {
         // 1. Reciprocidad: Evaluar si la aplicación corresponde a un sitio web bloqueado por el usuario o LOTBA
         val domainBlock = findBlockedDomainForApp(cleanPkg)
         if (domainBlock != null) {
-            Log.w(TAG, "🛡️ Aplicación $cleanPkg (${domainBlock.appDisplayName}) bloqueada porque el sitio web ${domainBlock.domain} está bloqueado (LOTBA: ${domainBlock.isLotba})")
             blockAppAttempt(appName = domainBlock.appDisplayName, fromSite = domainBlock.domain, isLotba = domainBlock.isLotba)
             return true
         }
@@ -667,7 +656,6 @@ class ProtectionAccessibilityService : AccessibilityService() {
         }
         lastBlockTimestamp = now
 
-        Log.w(TAG, "🛡️ Aplicación bloqueada por BA Protege+: $appName (fromSite: $fromSite, isLotba: $isLotba)")
 
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val userMode = prefs.getString(KEY_USER_MODE, "PARENT") ?: "PARENT"
@@ -684,7 +672,6 @@ class ProtectionAccessibilityService : AccessibilityService() {
             )
             startActivity(intent)
         } catch (e: Exception) {
-            Log.e(TAG, "Error abriendo BlockedScreenActivity para app: ${e.message}")
         }
 
         recordBlockEvent("APP", appName, isLotba)
@@ -704,7 +691,6 @@ class ProtectionAccessibilityService : AccessibilityService() {
         val matchedAppRule = findAppRuleForDomain(cleanHost)
         if (matchedAppRule != null) {
             if (isRuleLimitExceeded(this, matchedAppRule)) {
-                Log.w(TAG, "🛡️ Dominio $cleanHost bloqueado por restricción de app: ${matchedAppRule.appName}")
                 blockSiteAttempt(cleanHost, isLotba = false, fromApp = matchedAppRule.appName)
                 return true
             }
@@ -712,14 +698,12 @@ class ProtectionAccessibilityService : AccessibilityService() {
 
         // 2. SEGUNDO: ¿Es un sitio web personalizado bloqueado por el usuario (ej. g1.globo.com)?
         if (isCustomDomainBlocked(cleanHost)) {
-            Log.w(TAG, "🛡️ Dominio $cleanHost bloqueado por lista personalizada del usuario")
             blockSiteAttempt(cleanHost, isLotba = false, fromApp = null)
             return true
         }
 
         // 3. TERCERO: ¿Forma parte de la lista oficial de apuestas ilegales de LOTBA?
         if (isLotbaDomainBlocked(cleanHost)) {
-            Log.w(TAG, "🛡️ Dominio $cleanHost bloqueado por lista oficial de LOTBA")
             blockSiteAttempt(cleanHost, isLotba = true, fromApp = null)
             return true
         }
@@ -755,7 +739,6 @@ class ProtectionAccessibilityService : AccessibilityService() {
 
             return findUrlRecursively(root, 0)
         } catch (e: Exception) {
-            Log.w(TAG, "Error buscando URL en ventana activa: ${e.message}")
             return null
         }
     }
@@ -867,7 +850,6 @@ class ProtectionAccessibilityService : AccessibilityService() {
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Error limpiando barra de direcciones: ${e.message}")
         }
     }
 
@@ -878,7 +860,6 @@ class ProtectionAccessibilityService : AccessibilityService() {
         }
         lastBlockTimestamp = now
 
-        Log.w(TAG, "🛡️ Sitio web bloqueado por BA Protege+: $domain (LOTBA: $isLotba, fromApp: $fromApp)")
 
         // 1. Limpiar la barra de direcciones en el navegador y retroceder
         cleanBrowserAddressBar(rootInActiveWindow)
@@ -898,7 +879,6 @@ class ProtectionAccessibilityService : AccessibilityService() {
             )
             startActivity(intent)
         } catch (e: Exception) {
-            Log.e(TAG, "Error abriendo BlockedScreenActivity para sitio: ${e.message}")
         }
 
         recordBlockEvent("SITE", domain, isLotba)
@@ -921,7 +901,6 @@ class ProtectionAccessibilityService : AccessibilityService() {
             }
             prefs.edit().putString(KEY_RECENT_BLOCK_EVENTS, array.toString()).apply()
         } catch (e: Exception) {
-            Log.w(TAG, "Error registrando evento de bloqueo: ${e.message}")
         }
     }
 
@@ -1016,7 +995,6 @@ class ProtectionAccessibilityService : AccessibilityService() {
             }
             prefs.edit().putString(KEY_RECENT_SECURITY_EVENTS, array.toString()).apply()
         } catch (e: Exception) {
-            Log.w(TAG, "Error registrando evento de seguridad: ${e.message}")
         }
     }
 
@@ -1027,7 +1005,6 @@ class ProtectionAccessibilityService : AccessibilityService() {
         }
         lastBlockTimestamp = now
 
-        Log.w(TAG, "🛡️ Intento de desinstalación o detención de BA Protege+ bloqueado por antidesinstalación.")
         recordSecurityEvent(
             "UNINSTALL_ATTEMPT",
             "Se detectó un intento de desinstalación o detención de BA Protege+"
@@ -1047,12 +1024,10 @@ class ProtectionAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        Log.d(TAG, "Servicio de accesibilidad interrumpido.")
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
         isRunning.set(false)
-        Log.i(TAG, "🛑 Servicio de accesibilidad desconectado.")
         return super.onUnbind(intent)
     }
 

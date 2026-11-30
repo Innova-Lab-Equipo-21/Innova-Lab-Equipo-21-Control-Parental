@@ -47,7 +47,6 @@ class ProtectionVpnService : VpnService(), Runnable {
         super.onCreate()
         notificationManager = VpnNotificationManager(this)
         filterEngine = LotbaFilterEngine.getInstance(this)
-        Log.d(TAG, "ProtectionVpnService inicializado.")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -63,12 +62,10 @@ class ProtectionVpnService : VpnService(), Runnable {
 
     private fun startProtection() {
         if (isRunning.get()) {
-            Log.d(TAG, "El servicio de protección ya se encuentra en ejecución.")
             return
         }
 
         if (VpnService.prepare(this) != null) {
-            Log.w(TAG, "⚠️ Permiso VPN no concedido aún; no se puede establecer el túnel.")
             cleanupStoppedState()
             return
         }
@@ -92,7 +89,6 @@ class ProtectionVpnService : VpnService(), Runnable {
                     addDisallowedApplication(packageName)
                     addDisallowedApplication("com.google.android.gms")
                 } catch (e: Exception) {
-                    Log.w(TAG, "No se pudieron excluir paquetes de la VPN: ${e.message}")
                 }
             }
 
@@ -102,13 +98,10 @@ class ProtectionVpnService : VpnService(), Runnable {
                 isRunning.set(true)
                 broadcastStatus(true)
                 vpnThread = Thread(this, "BAProtegeVpnThread").apply { start() }
-                Log.i(TAG, "✅ Motor de protección VPN iniciado exitosamente.")
             } else {
-                Log.e(TAG, "❌ Error: No se pudo establecer la interfaz VPN.")
                 cleanupStoppedState()
             }
         } catch (e: Exception) {
-            Log.e(TAG, "❌ Excepción al iniciar la VPN: ${e.message}", e)
             cleanupStoppedState()
         }
     }
@@ -121,13 +114,11 @@ class ProtectionVpnService : VpnService(), Runnable {
             vpnInterface?.close()
             vpnInterface = null
         } catch (e: Exception) {
-            Log.e(TAG, "Error al cerrar la interfaz VPN: ${e.message}")
         }
 
         stopForeground(STOP_FOREGROUND_REMOVE)
         broadcastStatus(false)
         stopSelf()
-        Log.i(TAG, "🛑 Motor de protección VPN detenido.")
     }
 
     private fun stopProtection() {
@@ -153,9 +144,7 @@ class ProtectionVpnService : VpnService(), Runnable {
                 }
             }
         } catch (e: InterruptedException) {
-            Log.d(TAG, "Hilo VPN interrumpido normalmente.")
         } catch (e: Exception) {
-            Log.e(TAG, "Error en el bucle de procesamiento VPN: ${e.message}")
         } finally {
             inputStream.close()
             outputStream.close()
@@ -401,7 +390,6 @@ private fun computeIpChecksum(buf: ByteArray, offset: Int, length: Int): Int {
         return try {
             socket = DatagramSocket()
             if (!protect(socket)) {
-                Log.w(TAG, "No se pudo proteger el socket DNS hacia ${server.hostAddress}")
                 return null
             }
             socket.soTimeout = 3000
