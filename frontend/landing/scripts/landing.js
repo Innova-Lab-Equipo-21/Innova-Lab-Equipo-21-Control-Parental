@@ -80,8 +80,11 @@
   }
 
   /**
-   * Formulario de contacto oficial (baprotegemas@gmail.com)
+   * Formulario de contacto oficial (envío vía Backend API en Railway)
    */
+  const CONTACT_API_URL =
+    'https://innova-lab-equipo-21-control-parental-ba-protege.up.railway.app/api/contact';
+
   function setupContactForm() {
     const form = document.getElementById('contact-form');
     const alertBox = document.getElementById('contact-alert');
@@ -89,58 +92,107 @@
 
     if (!form) return;
 
+    function setSubmitState(isLoading) {
+      if (!submitBtn) return;
+      submitBtn.disabled = isLoading;
+      const labelSpan = submitBtn.querySelector('span');
+      const labelText = isLoading ? 'Enviando mensaje...' : 'Enviar mensaje';
+      if (labelSpan) {
+        labelSpan.textContent = labelText;
+      } else {
+        submitBtn.textContent = labelText;
+      }
+    }
+
     form.addEventListener('submit', async (e) => {
-      // Si estamos en Netlify y el formulario se envía por AJAX:
       e.preventDefault();
 
       const nameInput = document.getElementById('contact-name');
       const emailInput = document.getElementById('contact-email');
       const subjectInput = document.getElementById('contact-subject');
       const messageInput = document.getElementById('contact-message');
+      const websiteInput = document.getElementById('contact-website');
 
       const name = nameInput ? nameInput.value.trim() : '';
       const email = emailInput ? emailInput.value.trim() : '';
       const subject = subjectInput ? subjectInput.value.trim() : '';
       const message = messageInput ? messageInput.value.trim() : '';
+      const website = websiteInput ? websiteInput.value.trim() : '';
 
-      if (!name || !email || !message) {
-        showAlert('Por favor, completá los campos obligatorios.', 'error');
+      if (name.length < 2) {
+        showAlert('Por favor, ingresá tu nombre y apellido (al menos 2 caracteres).', 'error');
         return;
       }
 
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Enviando mensaje...';
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showAlert('Por favor, ingresá un correo electrónico válido.', 'error');
+        return;
       }
 
-      try {
-        // Enviar a Netlify Forms via POST
-        const formData = new FormData(form);
-        const encodedData = new URLSearchParams(formData).toString();
+      if (message.length < 5) {
+        showAlert('Por favor, escribí un mensaje de al menos 5 caracteres.', 'error');
+        return;
+      }
 
-        await fetch('/', {
+      setSubmitState(true);
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+      try {
+        const response = await fetch(CONTACT_API_URL, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: encodedData,
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            name,
+            email,
+            subject,
+            message,
+            website,
+          }),
+          signal: controller.signal,
         });
 
+        let data = null;
+        try {
+          data = await response.json();
+        } catch {
+          data = null;
+        }
+
+        if (!response.ok || !data?.success) {
+          const validationMsg =
+            Array.isArray(data?.errors) && data.errors.length > 0
+              ? data.errors[0].message
+              : null;
+          const errorMessage =
+            validationMsg ||
+            data?.message ||
+            'No pudimos enviar tu mensaje en este momento. Intentá nuevamente o escribinos a baprotegemas@gmail.com.';
+          showAlert(errorMessage, 'error');
+          return;
+        }
+
         showAlert(
-          '¡Gracias por escribirnos! Tu mensaje fue enviado exitosamente a baprotegemas@gmail.com. Te responderemos a la brevedad.',
+          data.message ||
+            '¡Gracias por escribirnos! Tu mensaje fue enviado exitosamente a baprotegemas@gmail.com. Te responderemos a la brevedad.',
           'success'
         );
         form.reset();
       } catch (err) {
-        // Fallback positivo si está en entorno estático
+        const isTimeout = err && err.name === 'AbortError';
         showAlert(
-          '¡Gracias por comunicarte! Tu mensaje fue registrado para baprotegemas@gmail.com.',
-          'success'
+          isTimeout
+            ? 'La solicitud tardó demasiado en responder. Intentá nuevamente o escribinos a baprotegemas@gmail.com.'
+            : 'No pudimos conectar con el servidor. Verificá tu conexión o escribinos a baprotegemas@gmail.com.',
+          'error'
         );
-        form.reset();
       } finally {
-        if (submitBtn) {
-          submitBtn.disabled = false;
-          submitBtn.textContent = 'Enviar mensaje';
-        }
+        clearTimeout(timeoutId);
+        setSubmitState(false);
       }
     });
 

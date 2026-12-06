@@ -753,9 +753,13 @@
 
           <div id="contact-alert" class="alert-message"></div>
 
-          <!-- Formulario configurado con soporte nativo para Netlify Forms -->
-          <form id="contact-form" name="contacto" method="POST" data-netlify="true" action="/#contacto">
-            <input type="hidden" name="form-name" value="contacto">
+          <!-- Formulario de contacto conectado al backend oficial en Railway -->
+          <form id="contact-form" name="contacto" method="POST" novalidate>
+            <!-- Campo honeypot anti-spam oculto para usuarios reales -->
+            <div style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;" aria-hidden="true">
+              <label for="contact-website">Sitio web</label>
+              <input type="text" id="contact-website" name="website" tabindex="-1" autocomplete="off">
+            </div>
 
             <div class="form-group">
               <label for="contact-name" class="form-label">Nombre y apellido *</label>
@@ -765,6 +769,7 @@
                 name="nombre"
                 class="form-input"
                 placeholder="Tu nombre completo"
+                maxlength="120"
                 required
               >
             </div>
@@ -777,6 +782,7 @@
                 name="email"
                 class="form-input"
                 placeholder="tu-correo@ejemplo.com"
+                maxlength="160"
                 required
               >
             </div>
@@ -789,6 +795,7 @@
                 name="asunto"
                 class="form-input"
                 placeholder="Motivo de tu consulta o sugerencia"
+                maxlength="160"
               >
             </div>
 
@@ -800,6 +807,7 @@
                 class="form-textarea"
                 rows="4"
                 placeholder="Escribí aquí tu mensaje para el equipo de BA Protege +..."
+                maxlength="3000"
                 required
               ></textarea>
             </div>

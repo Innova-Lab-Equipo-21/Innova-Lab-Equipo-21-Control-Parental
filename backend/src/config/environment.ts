@@ -30,6 +30,7 @@ const environmentSchema = z.object({
   BREVO_API_KEY: z.string().default(''),
   BREVO_SENDER_EMAIL: z.string().default(''),
   BREVO_SENDER_NAME: z.string().default('BA Protege+'),
+  CONTACT_RECIPIENT_EMAIL: z.string().default('baprotegemas@gmail.com'),
 });
 
 // Validar y parsear las variables de entorno actuales

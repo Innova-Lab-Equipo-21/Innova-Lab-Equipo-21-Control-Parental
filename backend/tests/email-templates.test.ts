@@ -29,7 +29,7 @@ const APP_NAME = 'Juegos Violentos';
 const SITE_NAME = 'apuestas-online-ilegal.bet';
 const ITEM_NAME = 'casino-online.bet';
 const PERMISSION_NAME = 'VPN, Accesibilidad';
-const LINK = 'https://baprotegemas.netlify.app/activity';
+const LINK = 'https://baprotegemas.vercel.app/activity';
 
 const PLACEHOLDER = /%[A-Z_]+%/;
 const RAW_HTML_ENTITY = /&(zwnj|middot|nbsp|amp|lt|gt|quot|apos|#39);/i;

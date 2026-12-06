@@ -26,6 +26,13 @@ export interface EmailSendResult {
   error?: string;
 }
 
+export interface EmailSendOptions {
+  replyTo?: {
+    email: string;
+    name?: string;
+  };
+}
+
 const BREVO_ENDPOINT = 'https://api.brevo.com/v3/smtp/email';
 const HTTP_TIMEOUT_MS = 10_000;
 const SMTP_CONNECTION_TIMEOUT_MS = 10_000;
@@ -122,6 +129,7 @@ export class EmailService {
     subject: string,
     text: string,
     html?: string,
+    options?: EmailSendOptions,
   ): Promise<EmailSendResult> {
     const sender = this.resolveSender();
     const payload: Record<string, unknown> = {
@@ -136,6 +144,13 @@ export class EmailService {
 
     if (html) {
       payload.htmlContent = html;
+    }
+
+    if (options?.replyTo?.email?.trim()) {
+      payload.replyTo = {
+        email: options.replyTo.email.trim(),
+        ...(options.replyTo.name?.trim() ? { name: options.replyTo.name.trim() } : {}),
+      };
     }
 
     try {
@@ -177,13 +192,19 @@ export class EmailService {
     subject: string,
     text: string,
     html?: string,
+    options?: EmailSendOptions,
   ): Promise<EmailSendResult> {
     if (this.config.brevoApiKey?.trim()) {
-      return this.sendViaBrevo(to, subject, text, html);
+      return this.sendViaBrevo(to, subject, text, html, options);
     }
 
     const sender = this.resolveSender();
     const fromAddress = this.config.smtpFrom?.trim() || `"${sender.name}" <${sender.email}>`;
+    const replyToAddress = options?.replyTo?.email?.trim()
+      ? options.replyTo.name?.trim()
+        ? `"${options.replyTo.name.trim().replace(/"/g, '')}" <${options.replyTo.email.trim()}>`
+        : options.replyTo.email.trim()
+      : undefined;
 
     try {
       await this.getTransporter().sendMail({
@@ -192,6 +213,7 @@ export class EmailService {
         subject,
         text,
         ...(html ? { html } : {}),
+        ...(replyToAddress ? { replyTo: replyToAddress } : {}),
       });
       return { success: true, provider: 'smtp' };
     } catch (error: any) {

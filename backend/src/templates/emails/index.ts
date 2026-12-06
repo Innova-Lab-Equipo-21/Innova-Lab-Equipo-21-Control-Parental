@@ -93,7 +93,7 @@ export function getPasswordResetEmail(variables: { displayName: string; link: st
 export function getAccountDeletedEmail(variables: { displayName: string; link?: string }) {
   return loadEmailTemplate('email-account-deleted', {
     DISPLAY_NAME: variables.displayName,
-    LINK: variables.link || 'https://baprotegemas.netlify.app/',
+    LINK: variables.link || 'https://baprotegemas.vercel.app/',
   });
 }
 

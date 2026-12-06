@@ -26,7 +26,7 @@ export async function recoverUserPassword(email: string) {
   if (env.USE_MOCK_DATA) {
     const user = mockDb.users.find((u) => u.email === cleanEmail);
     const displayName = user?.fullName || 'Responsable';
-    const link = `https://baprotegemas.netlify.app/reset-password?email=${encodeURIComponent(cleanEmail)}`;
+    const link = `https://baprotegemas.vercel.app/reset-password?email=${encodeURIComponent(cleanEmail)}`;
     try {
       const tpl = getPasswordResetEmail({ displayName, link });
       await emailService.sendEmail(cleanEmail, tpl.subject, tpl.text, tpl.html);
@@ -61,7 +61,7 @@ export async function recoverUserPassword(email: string) {
         throw new Error('Firebase Auth no disponible');
       }
     } catch {
-      link = `https://baprotegemas.netlify.app/reset-password?email=${encodeURIComponent(cleanEmail)}`;
+      link = `https://baprotegemas.vercel.app/reset-password?email=${encodeURIComponent(cleanEmail)}`;
     }
 
     try {

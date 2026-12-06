@@ -12,6 +12,7 @@ import { blocklistRoutes } from './blocklist.routes.js';
 import { telemetryRoutes } from './telemetry.routes.js';
 import { metricsRoutes } from './metrics.routes.js';
 import { selfControlRoutes } from './selfControl.routes.js';
+import { contactRoutes } from './contact.routes.js';
 
 const router = Router();
 
@@ -31,5 +32,6 @@ router.use('/blocklist', blocklistRoutes);
 router.use('/telemetry', telemetryRoutes);
 router.use('/metrics', metricsRoutes);
 router.use('/self-control', selfControlRoutes);
+router.use('/contact', contactRoutes);
 
 export const apiRouter = router;

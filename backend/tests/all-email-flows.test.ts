@@ -411,7 +411,7 @@ test('todos os 17 templates de e-mail (+ boas-vindas no Google Login) disparam c
     capturedEmails.find((e) => e.subject === 'Restablecé tu contraseña de BA Protege +'),
     '3. Redefinição de senha',
     'Restablecé tu contraseña de BA Protege +',
-    [DISPLAY_NAME, 'https://baprotegemas.netlify.app/reset-password'],
+    [DISPLAY_NAME, 'https://baprotegemas.vercel.app/reset-password'],
   );
 
   assertValidEmail(
@@ -516,6 +516,6 @@ test('todos os 17 templates de e-mail (+ boas-vindas no Google Login) disparam c
     capturedEmails.find((e) => e.subject === 'Eliminaste tu cuenta de BA Protege +'),
     '18. Conta eliminada',
     'Eliminaste tu cuenta de BA Protege +',
-    [DISPLAY_NAME, 'https://baprotegemas.netlify.app/'],
+    [DISPLAY_NAME, 'https://baprotegemas.vercel.app/'],
   );
 });
