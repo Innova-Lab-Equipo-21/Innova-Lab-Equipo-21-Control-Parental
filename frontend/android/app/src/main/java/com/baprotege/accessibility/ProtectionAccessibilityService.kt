@@ -811,6 +811,77 @@ class ProtectionAccessibilityService : AccessibilityService() {
         return null
     }
 
+    private fun findUrlInEvent(event: AccessibilityEvent): String? {
+        val texts = event.text ?: return null
+        for (cs in texts) {
+            val str = cs?.toString()?.trim() ?: continue
+            if (str.contains(".") && !str.contains(" ") && (str.contains("http") || str.contains(".com") || str.contains(".net") || str.contains(".org") || str.contains(".bet") || str.contains(".ar") || str.contains(".br") || str.contains(".io"))) {
+                return str
+            }
+        }
+        return null
+    }
+
+    private fun extractHost(raw: String): String {
+        var s = raw.lowercase().trim()
+        if (s.startsWith("http://")) s = s.substring(7)
+        if (s.startsWith("https://")) s = s.substring(8)
+        if (s.startsWith("www.")) s = s.substring(4)
+        val slashIdx = s.indexOf('/')
+        if (slashIdx != -1) s = s.substring(0, slashIdx)
+        val colonIdx = s.indexOf(':')
+        if (colonIdx != -1) s = s.substring(0, colonIdx)
+        val qIdx = s.indexOf('?')
+        if (qIdx != -1) s = s.substring(0, qIdx)
+        return s.trim()
+    }
+
+    private fun cleanBrowserAddressBar(root: AccessibilityNodeInfo?) {
+        if (root == null) return
+        try {
+            // 1. Hacer clic en el botón de borrar/limpiar texto ("X") de Chrome si está visible
+            val clearIds = listOf(
+                "com.android.chrome:id/clear_button",
+                "com.android.chrome:id/delete_button",
+                "org.chromium.chrome:id/clear_button",
+                "com.microsoft.emmx:id/clear_button"
+            )
+            for (id in clearIds) {
+                val clearNodes = root.findAccessibilityNodeInfosByViewId(id)
+                if (!clearNodes.isNullOrEmpty()) {
+                    for (cn in clearNodes) {
+                        cn.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                        cn.recycle()
+                    }
+                }
+            }
+
+            // 2. Limpiar el texto directamente en el campo de la barra de direcciones
+            val urlIds = listOf(
+                "com.android.chrome:id/url_bar",
+                "com.android.chrome:id/search_box_text",
+                "org.chromium.chrome:id/url_bar",
+                "com.microsoft.emmx:id/url_bar"
+            )
+            for (id in urlIds) {
+                val urlNodes = root.findAccessibilityNodeInfosByViewId(id)
+                if (!urlNodes.isNullOrEmpty()) {
+                    for (un in urlNodes) {
+                        val args = android.os.Bundle().apply {
+                            putCharSequence(
+                                AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                                ""
+                            )
+                        }
+                        un.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                        un.recycle()
+                    }
+                }
+            }
+        } catch (e: Exception) {
+        }
+    }
+
     private fun blockSiteAttempt(domain: String, isLotba: Boolean = false, fromApp: String? = null) {
         val now = System.currentTimeMillis()
         if (now - lastBlockTimestamp < 1500) {

@@ -187,6 +187,24 @@ export class ProtectionService {
   }
 
   /**
+   * Muestra una notificación local en el canal de alertas de supervisión
+   * (usado cuando llega un mensaje push FCM con la app en primer plano).
+   */
+  public async showLocalAlertNotification(title: string, body: string): Promise<boolean> {
+    if (Platform.OS !== 'android') {
+      return false;
+    }
+    if (!ProtectionModule || typeof ProtectionModule.showLocalAlertNotification !== 'function') {
+      return false;
+    }
+    try {
+      return Boolean(await ProtectionModule.showLocalAlertNotification(title, body));
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Abre la configuración de notificaciones de la app en Android y verifica
    * al regresar si las notificaciones quedaron habilitadas.
    */

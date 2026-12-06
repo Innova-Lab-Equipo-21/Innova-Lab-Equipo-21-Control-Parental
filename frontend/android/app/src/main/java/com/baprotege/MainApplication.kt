@@ -2,6 +2,7 @@ package com.baprotege
 
 import android.app.Application
 import com.baprotege.bridge.ProtectionPackage
+import com.baprotege.vpn.VpnNotificationManager
 import com.reactnativegooglesignin.RNGoogleSigninPackage
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
@@ -42,6 +43,11 @@ class MainApplication : Application(), ReactApplication {
         SoLoader.init(this, OpenSourceMergedSoMapping)
         if (BuildConfig.IS_NEW_ARCHITECTURE_ENABLED) {
             load()
+        }
+        // Garantizar que los canales de notificación (incluido alertas FCM) existan desde el arranque
+        try {
+            VpnNotificationManager(this).ensureChannelsCreated()
+        } catch (_: Exception) {
         }
     }
 }

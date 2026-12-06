@@ -95,4 +95,43 @@ class VpnNotificationManager(private val context: Context) {
             .setAutoCancel(false)
             .build()
     }
+
+    /**
+     * Muestra una notificación local de alta prioridad en el canal de alertas
+     * (usada cuando llega un push FCM con la app en primer plano).
+     */
+    fun showAlertNotification(title: String, body: String) {
+        ensureChannelsCreated()
+
+        val launchIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+
+        val notificationId = (System.currentTimeMillis() and 0x7FFFFFFF).toInt().coerceAtLeast(2000)
+
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            launchIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(context, ALERTS_CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(context).setPriority(Notification.PRIORITY_HIGH)
+        }
+
+        val notification = builder
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .build()
+
+        notificationManager.notify(notificationId, notification)
+    }
 }

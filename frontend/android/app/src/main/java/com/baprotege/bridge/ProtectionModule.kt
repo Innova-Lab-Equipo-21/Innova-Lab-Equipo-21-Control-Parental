@@ -209,6 +209,25 @@ class ProtectionModule(private val reactContext: ReactApplicationContext) :
     }
 
     /**
+     * Muestra una notificación local en el canal de alertas de supervisión
+     * cuando llega una notificación push FCM en primer plano.
+     */
+    @ReactMethod
+    fun showLocalAlertNotification(title: String, body: String, promise: Promise) {
+        try {
+            if (!areNotificationsReallyEnabled()) {
+                promise.resolve(false)
+                return
+            }
+            VpnNotificationManager(reactContext).showAlertNotification(title, body)
+            promise.resolve(true)
+        } catch (e: Exception) {
+            Log.w(MODULE_NAME, "No se pudo mostrar notificación local: ${e.message}")
+            promise.resolve(false)
+        }
+    }
+
+    /**
      * Abre la pantalla de configuración de notificaciones de la app en Android
      * para habilitar o deshabilitar alertas y verifica al regresar.
      */

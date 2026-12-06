@@ -24,12 +24,25 @@ export class NotificationService {
    * Envía una notificación push a un token FCM específico.
    */
   public async sendToToken(input: SendNotificationInput) {
+    if (!messaging) {
+      const errorMsg = 'Firebase Messaging no inicializado (faltan credenciales de Firebase Admin)';
+      console.error('Error enviando notificación FCM:', errorMsg);
+      return { success: false, error: errorMsg };
+    }
+
     try {
       const message = {
         token: input.token,
         notification: {
           title: input.title,
           body: input.body,
+        },
+        android: {
+          priority: 'high' as const,
+          notification: {
+            channelId: 'ba_protege_alerts_channel',
+            sound: 'default',
+          },
         },
         data: input.data || {},
       };

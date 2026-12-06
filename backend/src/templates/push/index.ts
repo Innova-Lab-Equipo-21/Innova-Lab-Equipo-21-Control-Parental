@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'node:url';
 
-const TEMPLATES_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), 'templates.json');
+const PUSH_TEMPLATES_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 let cachedTemplates: PushTemplates | null = null;
 
@@ -23,7 +23,19 @@ export function loadPushTemplates(): PushTemplates {
     return cachedTemplates;
   }
 
-  const fileContent = fs.readFileSync(TEMPLATES_PATH, 'utf-8');
+  const candidatePaths = [
+    path.join(PUSH_TEMPLATES_DIR, 'templates.json'),
+    path.resolve(PUSH_TEMPLATES_DIR, '../../src/templates/push/templates.json'),
+    path.resolve(process.cwd(), 'src/templates/push/templates.json'),
+    path.resolve(process.cwd(), 'backend/src/templates/push/templates.json'),
+  ];
+
+  const templatePath = candidatePaths.find((p) => fs.existsSync(p));
+  if (!templatePath) {
+    throw new Error(`Push templates file not found. Searched: ${candidatePaths.join(', ')}`);
+  }
+
+  const fileContent = fs.readFileSync(templatePath, 'utf-8');
   cachedTemplates = JSON.parse(fileContent);
   return cachedTemplates!;
 }

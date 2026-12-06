@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   getWelcomeEmail,
+  getDeviceLinkedEmail,
+  getAntiUninstallOtpEmail,
   getBlockedSiteAlertEmail,
   getCustomBlockedSiteAlertEmail,
   getBlockedAppAlertEmail,
@@ -86,4 +88,15 @@ test('getAdultProtectedAppLimitEmail usa LIMITED_APP_NAME y no deja placeholders
 test('getPasswordResetEmail incluye nombre y link de restablecimiento', () => {
   const tpl = getPasswordResetEmail({ displayName: DISPLAY_NAME, link: LINK });
   checkTemplate(tpl, 'Restablecé tu contraseña de BA Protege +', [DISPLAY_NAME, LINK]);
+});
+
+test('getDeviceLinkedEmail renderiza nombre, protegido y link', () => {
+  const tpl = getDeviceLinkedEmail({ displayName: DISPLAY_NAME, protectedName: PROTECTED_NAME, link: LINK });
+  checkTemplate(tpl, `¡Listo! Ya vinculaste el dispositivo de ${PROTECTED_NAME}`, [DISPLAY_NAME, PROTECTED_NAME, LINK]);
+});
+
+test('getAntiUninstallOtpEmail renderiza nombre, protegido, código OTP y link', () => {
+  const code = '482913';
+  const tpl = getAntiUninstallOtpEmail({ displayName: DISPLAY_NAME, protectedName: PROTECTED_NAME, code, link: LINK });
+  checkTemplate(tpl, 'Código para desactivar la protección en BA Protege +', [DISPLAY_NAME, PROTECTED_NAME, code, LINK]);
 });

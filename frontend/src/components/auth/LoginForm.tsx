@@ -22,6 +22,7 @@ import { TermsModal } from './TermsModal';
 import { PrivacyModal } from './PrivacyModal';
 import { colors } from '../../theme/colors';
 import { apiService } from '../../services/api.service';
+import { syncFcmTokenWithBackend } from '../../services/pushNotifications.service';
 import { validateEmailFormat } from '../../utils/authValidation';
 import { signInWithGoogle, statusCodes } from '../../services/googleAuth.service';
 
@@ -81,6 +82,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
       });
 
       if (res.data?.token) {
+        await syncFcmTokenWithBackend();
         onLoginSuccess(res.data.user || { email: email.trim() }, res.data.token);
       } else {
         throw new Error('Credenciales inválidas.');
@@ -125,18 +127,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
       });
 
       if (res.data?.token) {
-        try {
-          // @ts-ignore
-          const messagingModule: any = await import('@react-native-firebase/messaging');
-          const messaging = messagingModule.default || messagingModule;
-          const fcmToken = await messaging().getToken();
-          if (fcmToken) {
-            await apiService.registerFcmToken(fcmToken);
-          }
-        } catch {
-          // FCM opcional
-        }
-
+        await syncFcmTokenWithBackend();
         onLoginSuccess(res.data.user, res.data.token);
       }
     } catch (error: any) {

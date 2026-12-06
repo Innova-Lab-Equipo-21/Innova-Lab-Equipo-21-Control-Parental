@@ -7,5 +7,8 @@
 
 import { AppRegistry } from 'react-native';
 import App from './src/App';
+import { registerBackgroundPushHandler } from './src/services/pushNotifications.service';
+
+registerBackgroundPushHandler();
 
 AppRegistry.registerComponent('BAProtege', () => App);

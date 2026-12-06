@@ -40,6 +40,10 @@ import { checkRealDevicePermissions } from './utils/permissionChecker';
 import { safeStorage } from './services/api/client';
 import { protectionService } from './services/protection.service';
 import { apiService } from './services/api.service';
+import {
+  syncFcmTokenWithBackend,
+  subscribeToPushNotifications,
+} from './services/pushNotifications.service';
 
 export function App(): React.JSX.Element {
   // Splash Screen inicial con video vertical de abertura
@@ -158,6 +162,19 @@ export function App(): React.JSX.Element {
       setIsHydrated(true);
     });
   }, []);
+
+  // Sincronizar token FCM al restaurar/iniciar sesión del Responsable y escuchar mensajes en primer plano
+  useEffect(() => {
+    if (!isHydrated) {
+      return;
+    }
+
+    if (isParentLoggedIn) {
+      syncFcmTokenWithBackend().catch(() => {});
+    }
+
+    return subscribeToPushNotifications(isParentLoggedIn);
+  }, [isHydrated, isParentLoggedIn]);
 
   // Manejador de selección de modo
   const handleSelectMode = async (mode: AppMode) => {

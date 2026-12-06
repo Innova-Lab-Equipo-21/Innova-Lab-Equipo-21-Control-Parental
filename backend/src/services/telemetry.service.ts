@@ -147,6 +147,7 @@ export class TelemetryService {
 
       // Detectar cambios en permisos en modo mock
       if (device.config?.notifyOnSecurity && previousDetail && normalizedPermissionsDetail) {
+        (device as any).user = mockDb.users.find((u) => u.id === device.userId);
         this.checkAndNotifyPermissionChanges(device as any, payload, { permissionsDetail: previousDetail }).catch(() => {});
       }
 
@@ -165,6 +166,7 @@ export class TelemetryService {
       include: {
         config: true,
         status: true,
+        user: true,
       },
     });
 
@@ -322,23 +324,27 @@ export class TelemetryService {
     const isSelfProtection = isAdultDevice && (sourceListType === 'CUSTOM' || sourceListType === 'CUSTOM_APP');
     const isAdultProtected = isAdultDevice && (sourceListType === 'ADULTO_PROTEGIDO' || sourceListType === 'ADULTO_PROTEGIDO_APP');
 
-    // Push notification
-    if (itemType === 'APP') {
-      if (isSelfProtection) {
-        await notificationService.sendSelfProtectionTimeLimitAlert(userId, attemptedDomain);
+    // Push notification (aislado para que un fallo en push nunca bloquee el envío de email)
+    try {
+      if (itemType === 'APP') {
+        if (isSelfProtection) {
+          await notificationService.sendSelfProtectionTimeLimitAlert(userId, attemptedDomain);
+        } else if (isAdultProtected) {
+          await notificationService.sendSelfCareTimeLimitAlert(userId, attemptedDomain);
+        } else {
+          await notificationService.sendBlockedAppAttemptAlert(userId, protectedName, attemptedDomain);
+        }
+      } else if (sourceListType === 'LOTBA' || sourceListType === 'OFFICIAL_LOTBA') {
+        await notificationService.sendLotbaBlockedSiteAlert(userId, protectedName);
+      } else if (isSelfProtection) {
+        await notificationService.sendSelfProtectionBlockedSiteAlert(userId);
       } else if (isAdultProtected) {
-        await notificationService.sendSelfCareTimeLimitAlert(userId, attemptedDomain);
+        await notificationService.sendSelfCareBlockedSiteAlert(userId, attemptedDomain);
       } else {
-        await notificationService.sendBlockedAppAttemptAlert(userId, protectedName, attemptedDomain);
+        await notificationService.sendCustomBlockedSiteAlert(userId, protectedName);
       }
-    } else if (sourceListType === 'LOTBA' || sourceListType === 'OFFICIAL_LOTBA') {
-      await notificationService.sendLotbaBlockedSiteAlert(userId, protectedName);
-    } else if (isSelfProtection) {
-      await notificationService.sendSelfProtectionBlockedSiteAlert(userId);
-    } else if (isAdultProtected) {
-      await notificationService.sendSelfCareBlockedSiteAlert(userId, attemptedDomain);
-    } else {
-      await notificationService.sendCustomBlockedSiteAlert(userId, protectedName);
+    } catch (pushError: any) {
+      console.error('Error enviando notificación push de evento bloqueado:', pushError?.message || pushError);
     }
 
     // Email
@@ -672,8 +678,12 @@ export class TelemetryService {
     const responsableName = device.user?.fullName || 'Responsable';
     const settingsLink = 'https://baprotegemas.netlify.app/settings';
 
-    // Push notification
-    await notificationService.sendPermissionDisabledAlert(device.userId, protectedName);
+    // Push notification (aislado para no bloquear el email)
+    try {
+      await notificationService.sendPermissionDisabledAlert(device.userId, protectedName);
+    } catch (pushError: any) {
+      console.error('Error enviando notificación push de permiso desactivado:', pushError?.message || pushError);
+    }
 
     // Email
     if (device.user?.email) {

@@ -66,14 +66,7 @@ Descripción: Manifiesto de Android con permisos de VpnService, cámara (lector 
             </intent-filter>
         </activity>
 
-        <!-- Servicio de Firebase Cloud Messaging -->
-        <service
-            android:name="com.google.firebase.messaging.FirebaseMessagingService"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.google.firebase.MESSAGING_EVENT" />
-            </intent-filter>
-        </service>
+        <!-- Nota: @react-native-firebase/messaging registra automaticamente ReactNativeFirebaseMessagingService -->
 
         <!-- Pantalla Completa de Bloqueo Empático (Boti / Botito) -->
         <activity
