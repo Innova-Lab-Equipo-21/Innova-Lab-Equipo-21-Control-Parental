@@ -238,6 +238,12 @@ class ProtectionVpnService : VpnService(), Runnable {
 
     val qname = extractDnsQueryName(data, dnsOffset, dnsLength) ?: return
     if (filterEngine.isDomainBlocked(qname)) {
+        NativeBlockEventReporter.report(
+            context = applicationContext,
+            type = "SITE",
+            target = qname,
+            isLotba = null
+        )
         val nxdomainPacket = buildDnsNxDomainIpPacket(
             requestIp = data,
             ipOffset = offset,

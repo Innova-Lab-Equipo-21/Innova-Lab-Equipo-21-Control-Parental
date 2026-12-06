@@ -404,6 +404,8 @@ export function computeActivityMetrics(
   const period: ActivityPeriod = params.period || 'week';
   const nowMs = params.nowMs ?? Date.now();
   const recentLimit = params.recentLimit ?? 4;
+  // Tolerancia de desfase horario (+5 min) solo en reloj en vivo para no ocultar eventos recién registrados por el servidor
+  const futureSkewToleranceMs = params.nowMs === undefined ? 5 * MINUTE_MS : 0;
 
   const {
     currentStartMs,
@@ -412,6 +414,8 @@ export function computeActivityMetrics(
     previousEndMs,
     comparisonSuffix,
   } = getPeriodWindowMs(period, nowMs);
+
+  const effectiveCurrentEndMs = currentEndMs + futureSkewToleranceMs;
 
   const matchesDevice = (rec: BlockedAttemptRecord) =>
     deviceId === 'all' || rec.deviceId === deviceId;
@@ -425,7 +429,7 @@ export function computeActivityMetrics(
     if (!Number.isFinite(ts)) continue;
     const weight = Math.max(1, Math.round(rec.count ?? 1));
 
-    if (ts >= currentStartMs && ts <= currentEndMs) {
+    if (ts >= currentStartMs && ts <= effectiveCurrentEndMs) {
       currentRecords.push({ ...rec, ts });
     } else if (
       previousStartMs !== null &&

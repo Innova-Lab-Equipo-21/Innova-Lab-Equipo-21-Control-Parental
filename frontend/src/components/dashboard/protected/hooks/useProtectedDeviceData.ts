@@ -62,7 +62,7 @@ export interface UseProtectedDeviceDataResult {
   pairedDevices: DeviceInfo[];
   grantedPermsCount: number;
   refreshPermissions: () => Promise<void>;
-  loadCustomBlockedList: () => Promise<void>;
+  loadCustomBlockedList: (options?: { syncNative?: boolean }) => Promise<void>;
   loadActivityUsageAndBlocks: () => Promise<void>;
 
   resolvedTutorName: string;
@@ -119,6 +119,7 @@ export function useProtectedDeviceData({
     SecurityEventOverviewItem[]
   >([]);
   const prevPermsRef = useRef<DevicePermissionsStatus | null>(null);
+  const activityInFlightRef = useRef<Promise<void> | null>(null);
 
   const hasRealUuid =
     Boolean(deviceUuid) && deviceUuid !== 'local' && deviceUuid !== 'self';
@@ -175,7 +176,8 @@ export function useProtectedDeviceData({
     }
   }, [deviceUuid, hasRealUuid]);
 
-  const loadCustomBlockedList = useCallback(async () => {
+  const loadCustomBlockedList = useCallback(async (options?: { syncNative?: boolean }) => {
+    const shouldSyncNative = options?.syncNative !== false;
     try {
       const hasRealUuid =
         Boolean(deviceUuid) && deviceUuid !== 'local' && deviceUuid !== 'self';
@@ -220,7 +222,9 @@ export function useProtectedDeviceData({
           setResolvedTutorName(candidateTutor.trim());
         }
 
-        await protectionService.syncProtectionRulesWithNative(deviceUuid, mode);
+        if (shouldSyncNative) {
+          await protectionService.syncProtectionRulesWithNative(deviceUuid, mode);
+        }
         return;
       }
 
@@ -248,22 +252,29 @@ export function useProtectedDeviceData({
         setResolvedTutorName(candidateTutor.trim());
       }
 
-      await protectionService.syncProtectionRulesWithNative(deviceUuid || 'self', mode);
+      if (shouldSyncNative) {
+        await protectionService.syncProtectionRulesWithNative(deviceUuid || 'self', mode);
+      }
     } catch {
       // Mantener estado actual ante error de red
     }
   }, [deviceUuid, mode]);
 
   const loadActivityUsageAndBlocks = useCallback(async () => {
-    const todayKey = getLocalDateKey();
-    try {
-      // 0. Drenar eventos nativos de bloqueo y seguridad + enviar heartbeat real
-      if (hasRealUuid) {
-        await Promise.all([
-          protectionService.flushNativeBlockEventsToTelemetry(deviceUuid).catch(() => 0),
-          protectionService.flushNativeSecurityEventsToTelemetry(deviceUuid).catch(() => 0),
-        ]);
-      }
+    if (activityInFlightRef.current) {
+      return activityInFlightRef.current;
+    }
+
+    const task = (async () => {
+      const todayKey = getLocalDateKey();
+      try {
+        // 0. Drenar eventos nativos de bloqueo y seguridad + enviar heartbeat real
+        if (hasRealUuid) {
+          await Promise.all([
+            protectionService.flushNativeBlockEventsToTelemetry(deviceUuid).catch(() => 0),
+            protectionService.flushNativeSecurityEventsToTelemetry(deviceUuid).catch(() => 0),
+          ]);
+        }
 
       const remoteMetrics = hasRealUuid
         ? await apiService.getDeviceActivityMetrics(deviceUuid, todayKey).catch(() => null)
@@ -355,10 +366,16 @@ export function useProtectedDeviceData({
         }
       }
 
-      setAppUsageSnapshots(snapshots);
-    } catch {
-      // Mantener datos en memoria
-    }
+        setAppUsageSnapshots(snapshots);
+      } catch {
+        // Mantener datos en memoria
+      } finally {
+        activityInFlightRef.current = null;
+      }
+    })();
+
+    activityInFlightRef.current = task;
+    return task;
   }, [deviceUuid, hasRealUuid, publicProfile?.deviceId, storageDeviceKey, customApps]);
 
   // Hidratación inmediata del perfil real guardado durante el pareamiento (@ba_protege_paired_profile)

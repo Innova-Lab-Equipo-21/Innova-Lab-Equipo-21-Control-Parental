@@ -6,12 +6,13 @@
 //              Inicio, Dispositivos, Sitios, Actividad y Cuenta) e íconos en @navbar.
 // ==============================================================================
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
   SafeAreaView,
   ScrollView,
+  RefreshControl,
   Modal,
   TouchableOpacity,
   AppState,
@@ -80,6 +81,7 @@ interface ParentDashboardScreenProps {
   initialShowPermissionsModal?: boolean;
   initialTab?: DashboardTab;
   requestedTab?: { tab: DashboardTab; nonce: number } | null;
+  liveRefreshNonce?: number;
 }
 
 export const ParentDashboardScreen: React.FC<ParentDashboardScreenProps> = ({
@@ -92,6 +94,7 @@ export const ParentDashboardScreen: React.FC<ParentDashboardScreenProps> = ({
   initialShowPermissionsModal,
   initialTab,
   requestedTab,
+  liveRefreshNonce = 0,
 }) => {
   const [isLoggedIn, setIsLoggedIn] = useState(!!initialToken);
   const [currentUser, setCurrentUser] = useState<any>(initialUser || null);
@@ -279,13 +282,19 @@ export const ParentDashboardScreen: React.FC<ParentDashboardScreenProps> = ({
   }, []);
 
   // Monitorear cuando la app regresa a primer plano desde los Ajustes del sistema
+  const isAppActiveRef = useRef<boolean>(AppState.currentState === 'active');
+  const refreshLiveMetricsRef = useRef<(manual?: boolean) => Promise<void>>(async () => {});
+  const [isManualRefreshing, setIsManualRefreshing] = useState<boolean>(false);
+
   useEffect(() => {
     const subscription = AppState.addEventListener('change', async (nextState) => {
+      isAppActiveRef.current = nextState === 'active';
       if (nextState === 'active') {
         refreshPermissions();
         const isA11yActive = await protectionService.isAccessibilityEnabled();
         const isEnabledInPrefs = await protectionService.isAntiUninstallEnabled();
         setRuleUninstallProtection(isA11yActive && isEnabledInPrefs);
+        refreshLiveMetricsRef.current(false);
       }
     });
     return () => {
@@ -409,11 +418,54 @@ export const ParentDashboardScreen: React.FC<ParentDashboardScreenProps> = ({
     }
   }, [isLoggedIn, initialAction]);
 
-  // Refrescar métricas reales de Actividad e Inicio al cambiar a esas pestañas
+  // Refrescar métricas reales (dispositivos, sitios/apps, autocontrol y analítica) en tiempo real
+  const refreshLiveMetrics = useCallback(async (manual = false) => {
+    if (!isLoggedIn) return;
+    if (manual) {
+      setIsManualRefreshing(true);
+    }
+    try {
+      await Promise.all([
+        realAnalytics.refresh({ silent: !manual }),
+        loadDevices(),
+        loadCustomSites({ syncNative: manual }),
+        checkSelfControlStatus(),
+        refreshPermissions(),
+      ]);
+    } finally {
+      if (manual) {
+        setIsManualRefreshing(false);
+      }
+    }
+  }, [isLoggedIn, realAnalytics.refresh]);
+
+  refreshLiveMetricsRef.current = refreshLiveMetrics;
+
+  // Refrescar inmediatamente al cambiar a Inicio o Actividad
   useEffect(() => {
     if (isLoggedIn && (activeTab === 'actividad' || activeTab === 'inicio')) {
-      realAnalytics.refresh();
+      refreshLiveMetricsRef.current(false);
     }
+  }, [isLoggedIn, activeTab]);
+
+  // Refrescar inmediatamente al recibir una notificación push en primer plano
+  useEffect(() => {
+    if (isLoggedIn && liveRefreshNonce > 0) {
+      refreshLiveMetricsRef.current(false);
+    }
+  }, [isLoggedIn, liveRefreshNonce]);
+
+  // Polling silencioso cada 15s mientras Inicio o Actividad están visibles en primer plano
+  useEffect(() => {
+    if (!isLoggedIn || (activeTab !== 'actividad' && activeTab !== 'inicio')) {
+      return;
+    }
+    const intervalId = setInterval(() => {
+      if (isAppActiveRef.current) {
+        refreshLiveMetricsRef.current(false);
+      }
+    }, 15_000);
+    return () => clearInterval(intervalId);
   }, [isLoggedIn, activeTab]);
 
   // Actualización periódica de temporizadores de Autocontrol (bloqueo obligatorio de 24hs)
@@ -491,13 +543,15 @@ export const ParentDashboardScreen: React.FC<ParentDashboardScreenProps> = ({
     }
   };
 
-  const loadCustomSites = async () => {
+  const loadCustomSites = async (options?: { syncNative?: boolean }) => {
     try {
       const res = await apiService.getCustomBlocklist();
       setCustomSites(res.data?.domains || []);
       setCustomApps(res.data?.apps || []);
-      // Sincronizar inmediatamente con los servicios nativos de Android
-      await protectionService.syncProtectionRulesWithNative('self', 'PARENT');
+      // Sincronizar con los servicios nativos de Android cuando corresponda
+      if (options?.syncNative !== false) {
+        await protectionService.syncProtectionRulesWithNative('self', 'PARENT');
+      }
     } catch (e) {
       console.warn('Error al cargar sitios personalizados:', e);
     }
@@ -726,6 +780,14 @@ export const ParentDashboardScreen: React.FC<ParentDashboardScreenProps> = ({
             contentContainerStyle={{ paddingBottom: 85, flexGrow: 1 }}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            refreshControl={
+              <RefreshControl
+                refreshing={isManualRefreshing}
+                onRefresh={() => refreshLiveMetrics(true)}
+                colors={['#007AFF']}
+                tintColor="#007AFF"
+              />
+            }
           >
             <ParentInicioSection
               currentUser={currentUser}
@@ -866,6 +928,8 @@ export const ParentDashboardScreen: React.FC<ParentDashboardScreenProps> = ({
             allUptime={realAnalytics.allUptime}
             onBack={() => setActiveTab('inicio')}
             scrollable={true}
+            refreshing={isManualRefreshing}
+            onRefresh={() => refreshLiveMetrics(true)}
           />
         </View>
       )}

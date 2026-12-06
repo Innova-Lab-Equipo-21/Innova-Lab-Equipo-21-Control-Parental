@@ -9,8 +9,16 @@
 //              - Modales compartidos: juegos, FAQ, permisos y antidesinstalación.
 // ==============================================================================
 
-import React, { useEffect, useRef, useState } from 'react';
-import { Image, SafeAreaView, ScrollView, View, Linking } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AppState,
+  Image,
+  Linking,
+  RefreshControl,
+  SafeAreaView,
+  ScrollView,
+  View,
+} from 'react-native';
 import {
   AdultoActividadSection,
   AdultoCuentaSection,
@@ -154,16 +162,70 @@ export const ProtectedDeviceScreen: React.FC<ProtectedDeviceScreenProps> = ({
 
   syncAntiUninstallRef.current = syncAntiUninstallState;
 
+  const isAppActiveRef = useRef<boolean>(AppState.currentState === 'active');
+  const [isManualRefreshing, setIsManualRefreshing] = useState<boolean>(false);
+
+  const refreshLiveMetrics = useCallback(
+    async (manual = false) => {
+      if (manual) {
+        setIsManualRefreshing(true);
+      }
+      try {
+        await Promise.all([
+          deviceData.loadActivityUsageAndBlocks(),
+          deviceData.loadCustomBlockedList({ syncNative: manual }),
+          deviceData.refreshPermissions(),
+          pasatiempos.loadPasatiemposHistory(),
+        ]);
+      } finally {
+        if (manual) {
+          setIsManualRefreshing(false);
+        }
+      }
+    },
+    [
+      deviceData.loadActivityUsageAndBlocks,
+      deviceData.loadCustomBlockedList,
+      deviceData.refreshPermissions,
+      pasatiempos.loadPasatiemposHistory,
+    ]
+  );
+
+  const refreshLiveMetricsRef = useRef(refreshLiveMetrics);
+  refreshLiveMetricsRef.current = refreshLiveMetrics;
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      isAppActiveRef.current = nextState === 'active';
+    });
+    return () => {
+      subscription.remove();
+    };
+  }, []);
+
   useEffect(() => {
     setActiveTab((prev) => normalizeProtectedTabForMode(prev, mode));
   }, [mode]);
 
+  // Refrescar métricas reales al cambiar a Inicio o Actividad
   useEffect(() => {
-    if (activeTab === 'actividad') {
-      pasatiempos.loadPasatiemposHistory();
-      deviceData.loadActivityUsageAndBlocks();
+    if (activeTab === 'inicio' || activeTab === 'actividad') {
+      refreshLiveMetricsRef.current(false);
     }
-  }, [activeTab, pasatiempos.loadPasatiemposHistory, deviceData.loadActivityUsageAndBlocks]);
+  }, [activeTab]);
+
+  // Polling silencioso cada 15s mientras Inicio o Actividad están visibles en primer plano
+  useEffect(() => {
+    if (activeTab !== 'inicio' && activeTab !== 'actividad') {
+      return;
+    }
+    const intervalId = setInterval(() => {
+      if (isAppActiveRef.current) {
+        refreshLiveMetricsRef.current(false);
+      }
+    }, 15_000);
+    return () => clearInterval(intervalId);
+  }, [activeTab]);
 
   // El adulto protegido tampoco puede repetir el Quiz una vez completado
   const handleOpenAdultQuiz = () => {
@@ -261,6 +323,16 @@ export const ProtectedDeviceScreen: React.FC<ProtectedDeviceScreenProps> = ({
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          refreshControl={
+            activeTab === 'inicio' || activeTab === 'actividad' ? (
+              <RefreshControl
+                refreshing={isManualRefreshing}
+                onRefresh={() => refreshLiveMetrics(true)}
+                colors={['#007AFF']}
+                tintColor="#007AFF"
+              />
+            ) : undefined
+          }
         >
           {mode === 'CHILD' ? (
             <>

@@ -61,7 +61,7 @@ export interface RealAnalyticsDataResult {
   pasatiemposWeeklyPctByDevice: Record<string, number>;
   allUptime: string;
   loading: boolean;
-  refresh: () => Promise<void>;
+  refresh: (options?: { silent?: boolean }) => Promise<void>;
 }
 
 const DAY_ORDER: Array<{ short: string; full: string; dayIndex: number }> = [
@@ -98,47 +98,58 @@ export function useRealAnalyticsData({
   >({});
   const [loading, setLoading] = useState<boolean>(false);
 
-  const loadDataRef = useRef<() => Promise<void>>(async () => {});
+  const loadDataRef = useRef<(options?: { silent?: boolean }) => Promise<void>>(async () => {});
+  const inFlightRef = useRef<Promise<void> | null>(null);
+  const localAppsRef = useRef<CustomBlockedApp[]>(customApps);
+  localAppsRef.current = customApps.length > 0 ? customApps : localApps;
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    const todayKey = getLocalDateKey();
-    try {
-      // 0. Resolver el dispositivo propio del Responsable
-      const selfDevice = await apiService.getSelfDevice().catch(() => null);
-      const selfRealIds = new Set(
-        [selfDevice?.deviceId, selfDevice?.deviceUuid].filter((id): id is string =>
-          Boolean(id)
+  const loadData = useCallback(async (options?: { silent?: boolean }) => {
+    if (inFlightRef.current) {
+      return inFlightRef.current;
+    }
+
+    const silent = Boolean(options?.silent);
+    const task = (async () => {
+      if (!silent) {
+        setLoading(true);
+      }
+      const todayKey = getLocalDateKey();
+      try {
+        // 0. Resolver el dispositivo propio del Responsable
+        const selfDevice = await apiService.getSelfDevice().catch(() => null);
+        const selfRealIds = new Set(
+          [selfDevice?.deviceId, selfDevice?.deviceUuid].filter((id): id is string =>
+            Boolean(id)
+          )
+        );
+
+        // Drenar bloqueos nativos del dispositivo propio del Responsable (Autoprotección)
+        await protectionService.flushSelfNativeBlockEventsToTelemetry().catch(() => 0);
+
+        const [customRes, overview, localCachedBlocked] = await Promise.all([
+          customSites.length === 0 || customApps.length === 0
+            ? apiService.getCustomBlocklist().catch(() => null)
+            : Promise.resolve(null),
+          apiService.getActivityOverview(todayKey).catch(() => null),
+          apiService.getBlockedEvents().catch(() => []),
+        ]);
+
+        // Alertas de seguridad reales desde PostgreSQL (fuente única de verdad)
+        const remoteSecurity: SecurityEventOverviewItem[] = Array.isArray(
+          overview?.securityEvents
         )
-      );
+          ? overview.securityEvents.filter((ev) => !selfRealIds.has(ev.deviceId))
+          : [];
+        setPersistedSecurityEvents(remoteSecurity);
 
-      // Drenar bloqueos nativos del dispositivo propio del Responsable (Autoprotección)
-      await protectionService.flushSelfNativeBlockEventsToTelemetry().catch(() => 0);
-
-      const [customRes, overview, localCachedBlocked] = await Promise.all([
-        customSites.length === 0 || customApps.length === 0
-          ? apiService.getCustomBlocklist().catch(() => null)
-          : Promise.resolve(null),
-        apiService.getActivityOverview(todayKey).catch(() => null),
-        apiService.getBlockedEvents().catch(() => []),
-      ]);
-
-      // Alertas de seguridad reales desde PostgreSQL (fuente única de verdad)
-      const remoteSecurity: SecurityEventOverviewItem[] = Array.isArray(
-        overview?.securityEvents
-      )
-        ? overview.securityEvents.filter((ev) => !selfRealIds.has(ev.deviceId))
-        : [];
-      setPersistedSecurityEvents(remoteSecurity);
-
-      const resolvedApps: CustomBlockedApp[] =
-        customRes?.data?.apps || localApps || customApps;
-      if (customRes?.data?.domains) {
-        setLocalSites(customRes.data.domains);
-      }
-      if (customRes?.data?.apps) {
-        setLocalApps(customRes.data.apps);
-      }
+        const resolvedApps: CustomBlockedApp[] =
+          customRes?.data?.apps || localAppsRef.current || customApps;
+        if (customRes?.data?.domains) {
+          setLocalSites(customRes.data.domains);
+        }
+        if (customRes?.data?.apps) {
+          setLocalApps(customRes.data.apps);
+        }
 
       // 1. Eventos de bloqueo reales desde PostgreSQL + autoprotección local ('self')
       const remoteBlocked: BlockedAttemptRecord[] = Array.isArray(overview?.blockedEvents)
@@ -264,24 +275,31 @@ export function useRealAnalyticsData({
       setPasatiemposRecordsByDevice(nextRecords);
       setPasatiemposStreakByDevice(nextStreaks);
       setPasatiemposWeeklyPctByDevice(nextWeekly);
-    } catch {
-      // Usar estado en memoria como respaldo
-    } finally {
-      setLoading(false);
-    }
-  }, [devices, customSites.length, customApps, localApps]);
+      } catch {
+        // Usar estado en memoria como respaldo
+      } finally {
+        if (!silent) {
+          setLoading(false);
+        }
+        inFlightRef.current = null;
+      }
+    })();
+
+    inFlightRef.current = task;
+    return task;
+  }, [devices, customSites.length, customApps]);
 
   loadDataRef.current = loadData;
 
   useEffect(() => {
-    loadDataRef.current();
+    loadDataRef.current({ silent: true });
   }, [devices.length, customApps.length]);
 
   // Refrescar métricas reales (bloqueos nativos y uso de apps) al volver a primer plano
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
-        loadDataRef.current();
+        loadDataRef.current({ silent: true });
       }
     });
     return () => {

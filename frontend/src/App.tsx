@@ -80,6 +80,7 @@ export function App(): React.JSX.Element {
     tab: PushTargetTab;
     nonce: number;
   } | null>(null);
+  const [liveRefreshNonce, setLiveRefreshNonce] = useState<number>(0);
 
   // Hidratar estado de sesión persistido al iniciar la aplicación
   useEffect(() => {
@@ -182,10 +183,16 @@ export function App(): React.JSX.Element {
 
     syncFcmTokenWithBackend().catch(() => {});
 
-    return subscribeToPushNotifications(true, (targetTab) => {
-      setPushTargetTab({ tab: targetTab, nonce: Date.now() });
-      setActiveScreen('DASHBOARD');
-    });
+    return subscribeToPushNotifications(
+      true,
+      (targetTab) => {
+        setPushTargetTab({ tab: targetTab, nonce: Date.now() });
+        setActiveScreen('DASHBOARD');
+      },
+      () => {
+        setLiveRefreshNonce((n) => n + 1);
+      }
+    );
   }, [isHydrated, currentMode, isParentLoggedIn]);
 
   // Manejador de selección de modo
@@ -517,6 +524,7 @@ export function App(): React.JSX.Element {
             initialToken={parentToken}
             initialAction={responsibleActionType}
             requestedTab={pushTargetTab}
+            liveRefreshNonce={liveRefreshNonce}
             onExitMode={handleExitMode}
             onLogout={handleParentLogout}
           />

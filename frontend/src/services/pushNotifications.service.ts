@@ -93,7 +93,8 @@ export function registerBackgroundPushHandler(): void {
  */
 export function subscribeToPushNotifications(
   isResponsibleAuthenticated: boolean,
-  onNotificationTap?: (tab: PushTargetTab) => void
+  onNotificationTap?: (tab: PushTargetTab) => void,
+  onNotificationReceived?: () => void
 ): () => void {
   if (!isResponsibleAuthenticated) {
     return () => {};
@@ -121,6 +122,7 @@ export function subscribeToPushNotifications(
           if (title || body) {
             await protectionService.showLocalAlertNotification(String(title), String(body));
           }
+          onNotificationReceived?.();
         });
         if (typeof unsubMessage === 'function') {
           unsubscribers.push(unsubMessage);

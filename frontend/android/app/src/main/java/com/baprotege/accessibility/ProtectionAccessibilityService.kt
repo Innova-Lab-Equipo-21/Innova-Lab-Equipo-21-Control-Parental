@@ -1011,23 +1011,12 @@ class ProtectionAccessibilityService : AccessibilityService() {
     }
 
     private fun recordBlockEvent(type: String, target: String, isLotba: Boolean = false) {
-        try {
-            val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val existing = prefs.getString(KEY_RECENT_BLOCK_EVENTS, "[]")
-            val array = JSONArray(existing)
-            val eventObj = JSONObject().apply {
-                put("type", type)
-                put("target", target)
-                put("isLotba", isLotba)
-                put("timestamp", System.currentTimeMillis())
-            }
-            array.put(eventObj)
-            while (array.length() > 50) {
-                array.remove(0)
-            }
-            prefs.edit().putString(KEY_RECENT_BLOCK_EVENTS, array.toString()).apply()
-        } catch (e: Exception) {
-        }
+        com.baprotege.vpn.NativeBlockEventReporter.report(
+            context = applicationContext,
+            type = type,
+            target = target,
+            isLotba = isLotba
+        )
     }
 
     // --------------------------------------------------------------------------

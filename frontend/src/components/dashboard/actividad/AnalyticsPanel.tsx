@@ -12,7 +12,7 @@
 // ==============================================================================
 
 import React, { useMemo, useState } from 'react';
-import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { RefreshControl, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { CustomBlockedApp, DeviceInfo } from '../../../types';
 import { BlockedAttemptRecord } from '../../../utils/activityMetrics';
 import { getDeviceHighlight } from '../../../utils/deviceColors';
@@ -68,6 +68,8 @@ export interface AnalyticsPanelProps {
   allUptime?: string;
   onBack?: () => void;
   scrollable?: boolean;
+  refreshing?: boolean;
+  onRefresh?: () => void;
 }
 
 export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
@@ -86,6 +88,8 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
   allUptime = '100%',
   onBack,
   scrollable = true,
+  refreshing = false,
+  onRefresh,
 }) => {
   const panel = useAnalyticsPanel({
     devices,
@@ -307,6 +311,16 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[styles.content, { paddingBottom: 85 }]}
+        refreshControl={
+          onRefresh ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={['#007AFF']}
+              tintColor="#007AFF"
+            />
+          ) : undefined
+        }
       >
         {bodyContent}
       </ScrollView>
