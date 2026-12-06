@@ -6,6 +6,7 @@
 // ==============================================================================
 
 import { HourBucket, TimelineDay, TimelineSource } from './types.js';
+import { getArgentinaDateParts, getArgentinaDayRange } from '../../utils/timezone.js';
 
 const DAY_KEYS: TimelineDay[] = ['dom', 'lun', 'mar', 'mie', 'jue', 'vie', 'sab'];
 
@@ -82,18 +83,8 @@ export function buildSummaryResponse(input: {
 }
 
 export function getDayRange(day?: TimelineDay): { start: Date; end: Date } {
-  const start = new Date();
-  if (day) {
-    const target = DAY_KEYS.indexOf(day);
-    const diff = (start.getDay() - target + 7) % 7;
-    start.setDate(start.getDate() - diff);
-  }
-  start.setHours(0, 0, 0, 0);
-
-  const end = new Date(start);
-  end.setDate(end.getDate() + 1);
-
-  return { start, end };
+  const targetDayOfWeek = day ? DAY_KEYS.indexOf(day) : undefined;
+  return getArgentinaDayRange(targetDayOfWeek);
 }
 
 export function matchesSource(sourceListType: string, source: TimelineSource): boolean {
@@ -109,7 +100,8 @@ export function buildTimelineResponse(events: Array<{ sourceListType: string; bl
   }));
 
   for (const event of events) {
-    const bucket = hourly[event.blockedAt.getHours()];
+    const hour = getArgentinaDateParts(event.blockedAt).hour;
+    const bucket = hourly[hour];
     bucket.total += 1;
     if (event.sourceListType === 'CUSTOM') bucket.custom += 1;
     if (event.sourceListType === 'LOTBA') bucket.lotba += 1;
@@ -118,7 +110,7 @@ export function buildTimelineResponse(events: Array<{ sourceListType: string; bl
   const points = hourly.map((bucket) => bucket.total);
   const peak = Math.max(...points);
 
-  let liveHour = new Date().getHours();
+  let liveHour = getArgentinaDateParts().hour;
   for (let hour = hourly.length - 1; hour >= 0; hour -= 1) {
     if (hourly[hour].total > 0) {
       liveHour = hour;

@@ -95,10 +95,10 @@ model User {
   fcmToken                String?   @map("fcm_token")
   isActive                Boolean   @default(true) @map("is_active")
   selfControlActive       Boolean   @default(false) @map("self_control_active")
-  selfControlEnabledAt    DateTime? @map("self_control_enabled_at")
-  deactivationRequestedAt DateTime? @map("deactivation_requested_at")
-  createdAt               DateTime  @default(now()) @map("created_at")
-  updatedAt               DateTime  @updatedAt @map("updated_at")
+  selfControlEnabledAt    DateTime? @map("self_control_enabled_at") @db.Timestamptz(6)
+  deactivationRequestedAt DateTime? @map("deactivation_requested_at") @db.Timestamptz(6)
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   devices     Device[]
   pairings    DevicePairing[]
@@ -126,9 +126,9 @@ model Device {
   osVersion  String?     @map("os_version")
   appVersion String?     @map("app_version")
   isActive   Boolean     @default(true) @map("is_active")
-  lastSeenAt DateTime?   @map("last_seen_at")
-  createdAt  DateTime    @default(now()) @map("created_at")
-  updatedAt  DateTime    @updatedAt @map("updated_at")
+  lastSeenAt DateTime?   @map("last_seen_at") @db.Timestamptz(6)
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   status         DeviceStatus?
@@ -157,8 +157,8 @@ model DevicePairing {
   phone       String?
   pairingCode String      @unique @map("pairing_code")
   isUsed      Boolean     @default(false) @map("is_used")
-  expiresAt   DateTime    @map("expires_at")
-  createdAt   DateTime    @default(now()) @map("created_at")
+  expiresAt   DateTime    @map("expires_at") @db.Timestamptz(6)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
 
   user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   device Device? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
@@ -179,7 +179,7 @@ model ProtectionConfig {
   notifyOnBlock        Boolean  @default(true) @map("notify_on_block")
   notifyOnSecurity     Boolean  @default(true) @map("notify_on_security")
   heartbeatIntervalSec Int      @default(60) @map("heartbeat_interval_sec")
-  updatedAt            DateTime @updatedAt @map("updated_at")
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
@@ -201,7 +201,7 @@ model DeviceStatus {
   isCharging        Boolean?         @map("is_charging")
   blocklistVersion  Int              @default(1) @map("blocklist_version")
   appVersion        String?          @map("app_version")
-  lastHeartbeatAt   DateTime         @default(now()) @map("last_heartbeat_at")
+  lastHeartbeatAt   DateTime         @default(now()) @map("last_heartbeat_at") @db.Timestamptz(6)
 
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
@@ -220,8 +220,8 @@ model Blocklist {
   type        BlocklistType @default(OFFICIAL_LOTBA)
   version     Int           @default(1)
   isActive    Boolean       @default(true) @map("is_active")
-  createdAt   DateTime      @default(now()) @map("created_at")
-  updatedAt   DateTime      @updatedAt @map("updated_at")
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   user    User?             @relation("UserCustomLists", fields: [userId], references: [id], onDelete: Cascade)
   domains BlocklistDomain[]
@@ -241,8 +241,8 @@ model AllowedSite {
   name      String?  @map("name")
   category  String?  @map("category")
   isActive  Boolean  @default(true) @map("is_active")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("allowed_sites")
   @@schema("public")
@@ -262,7 +262,7 @@ model BlocklistDomain {
   createdBy      String?  @map("created_by")
   createdByName  String?  @map("created_by_name")
   sourceDeviceId String?  @map("source_device_id")
-  createdAt      DateTime @default(now()) @map("created_at")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   blocklist Blocklist @relation(fields: [blocklistId], references: [id], onDelete: Cascade)
 
@@ -288,8 +288,8 @@ model BlocklistApp {
   createdBy         String?  @map("created_by")
   createdByName     String?  @map("created_by_name")
   sourceDeviceId    String?  @map("source_device_id")
-  createdAt         DateTime @default(now()) @map("created_at")
-  updatedAt         DateTime @updatedAt @map("updated_at")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   blocklist Blocklist @relation(fields: [blocklistId], references: [id], onDelete: Cascade)
 
@@ -307,7 +307,7 @@ model BlockedEvent {
   attemptedDomain String   @map("attempted_domain")
   sourceListType  String   @default("LOTBA") @map("source_list_type")
   itemType        String   @default("SITE") @map("item_type")
-  blockedAt       DateTime @default(now()) @map("blocked_at")
+  blockedAt       DateTime @default(now()) @map("blocked_at") @db.Timestamptz(6)
 
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
@@ -325,8 +325,8 @@ model SecurityEvent {
   eventType   SecurityEventType @map("event_type")
   description String?
   metadata    Json?
-  occurredAt  DateTime          @default(now()) @map("occurred_at")
-  readAt      DateTime?         @map("read_at")
+  occurredAt  DateTime          @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  readAt      DateTime?         @map("read_at") @db.Timestamptz(6)
 
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
@@ -345,7 +345,7 @@ model AuditLog {
   action    String
   details   Json?
   ipAddress String?  @map("ip_address")
-  createdAt DateTime @default(now()) @map("created_at")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -367,9 +367,9 @@ model PasatiempoSession {
   totalItems   Int       @default(0) @map("total_items")
   attempts     Int       @default(0)
   details      Json?
-  completedAt  DateTime? @map("completed_at")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
+  completedAt  DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
@@ -391,8 +391,8 @@ model AppUsageSnapshot {
   usedMinutes       Int      @default(0) @map("used_minutes")
   dailyLimitMinutes Int?     @map("daily_limit_minutes")
   isBlocked         Boolean  @default(false) @map("is_blocked")
-  updatedAt         DateTime @updatedAt @map("updated_at")
-  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
@@ -409,8 +409,8 @@ model AntiUninstallCode {
   deviceUuid String   @id @map("device_uuid")
   code       String
   email      String
-  expiresAt  DateTime @map("expires_at")
-  createdAt  DateTime @default(now()) @map("created_at")
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@map("anti_uninstall_codes")
   @@schema("public")

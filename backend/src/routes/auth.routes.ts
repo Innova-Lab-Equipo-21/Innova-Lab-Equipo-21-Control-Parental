@@ -10,8 +10,21 @@ import { z } from 'zod';
 import { authController } from '../controllers/auth.controller.js';
 import { requireAuth } from '../middlewares/auth.middleware.js';
 import { validateRequest } from '../middlewares/validation.middleware.js';
+import { getArgentinaDateParts } from '../utils/timezone.js';
 
 const router = Router();
+
+function isAdultBirthDate(val: string | undefined, separator: string | RegExp): boolean {
+  if (!val) return true;
+  if (val.length !== 10) return false;
+  const [d, m, y] = val.split(separator).map(Number);
+  if (!d || !m || !y) return false;
+  const today = getArgentinaDateParts();
+  let age = today.year - y;
+  const mDiff = today.month - m;
+  if (mDiff < 0 || (mDiff === 0 && today.day < d)) age--;
+  return age >= 18;
+}
 
 // Letras latinas con todos los acentos/diacríticos (áéíóúüñçãõâêô, etc.), espacios, apóstrofes y guiones
 const NAME_LETTERS_REGEX =
@@ -38,17 +51,7 @@ const registerSchema = z.object({
       .string()
       .optional()
       .refine(
-        (val) => {
-          if (!val) return true;
-          if (val.length !== 10) return false;
-          const [d, m, y] = val.split('/').map(Number);
-          if (!d || !m || !y) return false;
-          const today = new Date();
-          let age = today.getFullYear() - y;
-          const mDiff = today.getMonth() + 1 - m;
-          if (mDiff < 0 || (mDiff === 0 && today.getDate() < d)) age--;
-          return age >= 18;
-        },
+        (val) => isAdultBirthDate(val, '/'),
         {
           message: 'Solo personas adultas (+18) pueden registrarse en el Modo Responsable',
         },
@@ -120,17 +123,7 @@ const updateProfileSchema = z.object({
       .string()
       .optional()
       .refine(
-        (val) => {
-          if (!val) return true;
-          if (val.length !== 10) return false;
-          const [d, m, y] = val.split(/[/.-]/).map(Number);
-          if (!d || !m || !y) return false;
-          const today = new Date();
-          let age = today.getFullYear() - y;
-          const mDiff = today.getMonth() + 1 - m;
-          if (mDiff < 0 || (mDiff === 0 && today.getDate() < d)) age--;
-          return age >= 18;
-        },
+        (val) => isAdultBirthDate(val, /[/.-]/),
         {
           message: 'Solo personas adultas (+18) pueden registrarse o mantener cuenta en Modo Responsable',
         },
