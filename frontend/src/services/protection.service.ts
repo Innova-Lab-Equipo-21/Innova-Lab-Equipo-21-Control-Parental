@@ -259,6 +259,10 @@ export class ProtectionService {
     return protectionTelemetrySync.flushNativeBlockEventsToTelemetry(activeDeviceId, lotbaDomains);
   }
 
+  public flushSelfNativeBlockEventsToTelemetry(lotbaDomains: string[] = []): Promise<number> {
+    return protectionTelemetrySync.flushSelfNativeBlockEventsToTelemetry(lotbaDomains);
+  }
+
   public flushNativeSecurityEventsToTelemetry(deviceUuid: string): Promise<number> {
     return protectionTelemetrySync.flushNativeSecurityEventsToTelemetry(deviceUuid);
   }
@@ -310,6 +314,8 @@ export class ProtectionService {
       if (isProtectedDeviceMode) {
         await this.flushNativeBlockEventsToTelemetry(activeDeviceId, lotbaDomains);
         await this.flushNativeSecurityEventsToTelemetry(activeDeviceId);
+      } else if (userMode === 'PARENT') {
+        await this.flushSelfNativeBlockEventsToTelemetry(lotbaDomains);
       }
 
       return true;

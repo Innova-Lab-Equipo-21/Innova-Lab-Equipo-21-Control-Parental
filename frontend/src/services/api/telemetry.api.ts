@@ -62,6 +62,13 @@ export interface BlockedEventPayload {
   blockedAt?: string;
 }
 
+export interface SelfBlockedEventPayload {
+  attemptedDomain: string;
+  sourceListType?: string;
+  itemType?: BlockedItemType;
+  blockedAt?: string;
+}
+
 export interface LocationPayload {
   latitude?: number;
   longitude?: number;
@@ -197,6 +204,55 @@ export const telemetryApi = {
       await safeStorage.setItem(BLOCKED_EVENTS_STORAGE_KEY, JSON.stringify(updated));
     } catch {
       // Ignorar fallo de caché local tras persistencia exitosa en PostgreSQL
+    }
+
+    return response.data;
+  },
+
+  async reportSelfBlockedEvent(data: SelfBlockedEventPayload) {
+    const normalizedSource = normalizeAttemptSource(data.sourceListType);
+    const inferredItemType = inferBlockedItemType(
+      data.attemptedDomain,
+      data.sourceListType,
+      data.itemType
+    );
+    const apiSource =
+      inferredItemType === 'app'
+        ? normalizedSource === 'LOTBA'
+          ? 'LOTBA_APP'
+          : 'CUSTOM_APP'
+        : normalizedSource;
+
+    const response = await apiClient.post('/telemetry/self/blocked', {
+      attemptedDomain: data.attemptedDomain,
+      sourceListType: apiSource,
+      itemType: inferredItemType.toUpperCase(),
+    });
+
+    const persisted = response.data?.data;
+    const cachedRecord: BlockedAttemptRecord = {
+      id: persisted?.id || `self-blocked-${Date.now()}`,
+      deviceId: 'self',
+      deviceName: 'Yo',
+      attemptedDomain: (persisted?.attemptedDomain || data.attemptedDomain)
+        .trim()
+        .toLowerCase(),
+      sourceListType: normalizedSource,
+      itemType: inferredItemType,
+      blockedAt: persisted?.blockedAt || data.blockedAt || new Date().toISOString(),
+      count: 1,
+    };
+
+    try {
+      const raw = await safeStorage.getItem(BLOCKED_EVENTS_STORAGE_KEY);
+      const existing: BlockedAttemptRecord[] = raw ? JSON.parse(raw) : [];
+      const updated = [
+        cachedRecord,
+        ...(Array.isArray(existing) ? existing.filter((e) => e.id !== cachedRecord.id) : []),
+      ].slice(0, 500);
+      await safeStorage.setItem(BLOCKED_EVENTS_STORAGE_KEY, JSON.stringify(updated));
+    } catch {
+      // Ignorar fallo de caché local
     }
 
     return response.data;
@@ -408,6 +464,31 @@ export const telemetryApi = {
       await safeStorage.setItem(key, JSON.stringify(apps));
     } catch {
       // Ignorar fallo de caché local tras persistencia exitosa
+    }
+
+    return response.data;
+  },
+
+  async syncSelfAppUsageSnapshot(
+    apps: AppUsageRawSnapshot[],
+    dateKey: string = getLocalDateKey()
+  ) {
+    const response = await apiClient.post('/telemetry/self/app-usage', {
+      dateKey,
+      apps: apps.map((a) => ({
+        packageName: a.packageName || a.appName,
+        appName: a.appName,
+        usedMinutes: a.usedMinutes,
+        dailyLimitMinutes: a.dailyLimitMinutes ?? null,
+        isBlocked: Boolean(a.isBlocked),
+      })),
+    });
+
+    const key = `${APP_USAGE_KEY_PREFIX}self_${dateKey}`;
+    try {
+      await safeStorage.setItem(key, JSON.stringify(apps));
+    } catch {
+      // Ignorar fallo de caché local
     }
 
     return response.data;

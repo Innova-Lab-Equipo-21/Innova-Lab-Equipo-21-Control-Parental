@@ -2,23 +2,38 @@ process.env.USE_MOCK_DATA = 'true';
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { mockDb } from '../src/config/mock-database.js';
 
 const telemetryMod = await import('../src/services/telemetry.service.js');
+const telemetryNotificationsMod = await import(
+  '../src/services/telemetry/telemetryNotifications.service.js'
+);
+const deviceMod = await import('../src/services/device.service.js');
+const blocklistMod = await import('../src/services/blocklist.service.js');
 const emailMod = await import('../src/services/email.service.js');
 const notificationMod = await import('../src/services/notification.service.js');
 
 const { telemetryService } = telemetryMod;
+const { resetTimeLimitAlertDeduplication } = telemetryNotificationsMod;
+const { deviceService } = deviceMod;
+const { blocklistService } = blocklistMod;
 const { emailService } = emailMod;
 const { notificationService } = notificationMod;
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const TUTOR_ID = 'usr-mock-tutor-001';
 const MATEO_UUID = 'uuid-samsung-mateo-a54';
 const ADULTO_DEVICE_UUID = 'uuid-adulto-test-001';
 const LINK = 'baprotege://activity';
 
 mockDb.devices.push({
   id: 'dev-mock-adulto-001',
-  userId: 'usr-mock-tutor-001',
+  userId: TUTOR_ID,
   deviceUuid: ADULTO_DEVICE_UUID,
   deviceName: 'Dispositivo Adulto Test',
   childName: 'Adulto Test',
@@ -33,7 +48,14 @@ mockDb.devices.push({
     effectiveStatus: 'ACTIVE',
     vpnActive: true,
     permissionsOk: true,
-    permissionsDetail: null,
+    permissionsDetail: {
+      vpn: true,
+      accessibility: true,
+      notifications: true,
+      batteryOptimization: true,
+      location: true,
+      usageStats: true,
+    },
     batteryLevel: 100,
     isCharging: false,
     blocklistVersion: 1,
@@ -67,81 +89,310 @@ const pushCalls: PushCall[] = [];
 };
 
 function flush() {
-  return new Promise<void>((resolve) => setTimeout(resolve, 30));
+  return new Promise<void>((resolve) => setTimeout(resolve, 40));
 }
 
-const noPlaceholder = (html: string) => assert.ok(!/%[A-Z_]+%/.test(html), 'html no debe contener placeholders sin reemplazar');
+const EMOJI_REGEX = /\p{Extended_Pictographic}/u;
+const noEmailPlaceholder = (html: string) =>
+  assert.ok(!/%[A-Z_]+%/.test(html), 'html no debe contener placeholders sin reemplazar');
+const noPushPlaceholder = (text: string) =>
+  assert.ok(!/\{\{[a-zA-Z0-9_]+\}\}/.test(text), `push contiene placeholder sin resolver: ${text}`);
+const noEmoji = (text: string) =>
+  assert.ok(!EMOJI_REGEX.test(text), `texto no debe contener emojis: ${text}`);
 
-test('cableado de notificaciones y emails por tipo de evento (mock)', async () => {
+test('templates.json solo contempla Responsable, cubre los 13 casos y no contiene emojis', () => {
+  const templatesPath = path.resolve(__dirname, '../src/templates/push/templates.json');
+  const raw = JSON.parse(fs.readFileSync(templatesPath, 'utf-8'));
+
+  assert.equal('protegido_mayor' in raw, false, 'protegido_mayor debe haberse eliminado');
+  assert.ok(raw.responsable, 'debe existir el grupo responsable');
+
+  const expectedKeys = [
+    'lotba_blocked_site',
+    'custom_blocked_site',
+    'blocked_app_attempt',
+    'protected_time_limit_reached',
+    'permission_disabled',
+    'uninstall_attempt',
+    'anti_uninstall_otp_requested',
+    'security_bypass_attempt',
+    'device_linked',
+    'adult_added_block',
+    'self_protection_blocked_site',
+    'self_protection_blocked_app',
+    'self_protection_time_limit',
+  ];
+
+  const actualKeys = Object.keys(raw.responsable).sort();
+  assert.deepEqual(actualKeys, [...expectedKeys].sort());
+
+  for (const key of expectedKeys) {
+    const tpl = raw.responsable[key];
+    assert.ok(typeof tpl.title === 'string' && tpl.title.length > 0, `${key}.title vacío`);
+    assert.ok(typeof tpl.body === 'string' && tpl.body.length > 0, `${key}.body vacío`);
+    noEmoji(tpl.title);
+    noEmoji(tpl.body);
+  }
+});
+
+test('cableado de notificaciones push y emails para los 13 casos del Responsable (mock)', async () => {
   emailCalls.length = 0;
   pushCalls.length = 0;
+  resetTimeLimitAlertDeduplication();
 
-  await telemetryService.recordBlockedEvent({ deviceUuid: MATEO_UUID, attemptedDomain: 'apuestas-online-ilegal.bet', sourceListType: 'LOTBA', itemType: 'SITE' });
-  await telemetryService.recordBlockedEvent({ deviceUuid: MATEO_UUID, attemptedDomain: 'juegos-violentos-online.com', sourceListType: 'CUSTOM', itemType: 'SITE' });
-  await telemetryService.recordBlockedEvent({ deviceUuid: MATEO_UUID, attemptedDomain: 'TikTok', sourceListType: 'CUSTOM', itemType: 'APP' });
-  await telemetryService.recordBlockedEvent({ deviceUuid: ADULTO_DEVICE_UUID, attemptedDomain: 'apuestas-online-ilegal.bet', sourceListType: 'ADULTO_PROTEGIDO', itemType: 'SITE' });
-  await telemetryService.recordBlockedEvent({ deviceUuid: ADULTO_DEVICE_UUID, attemptedDomain: 'TikTok', sourceListType: 'ADULTO_PROTEGIDO_APP', itemType: 'APP' });
-  await telemetryService.recordSecurityEvent({ deviceUuid: MATEO_UUID, eventType: 'UNINSTALL_ATTEMPT', description: 'Intento de desinstalación' });
+  // 1-3. Bloqueos de dispositivo MENOR (Mateo)
+  await telemetryService.recordBlockedEvent({
+    deviceUuid: MATEO_UUID,
+    attemptedDomain: 'apuestas-online-ilegal.bet',
+    sourceListType: 'LOTBA',
+    itemType: 'SITE',
+  });
+  await telemetryService.recordBlockedEvent({
+    deviceUuid: MATEO_UUID,
+    attemptedDomain: 'juegos-violentos-online.com',
+    sourceListType: 'CUSTOM',
+    itemType: 'SITE',
+  });
+  await telemetryService.recordBlockedEvent({
+    deviceUuid: MATEO_UUID,
+    attemptedDomain: 'TikTok',
+    sourceListType: 'CUSTOM',
+    itemType: 'APP',
+  });
+
+  // 4. Dispositivo ADULTO vinculado debe enviar alertas de protegido al Responsable (NO self_protection)
+  await telemetryService.recordBlockedEvent({
+    deviceUuid: ADULTO_DEVICE_UUID,
+    attemptedDomain: 'sitio-adulto-bloqueado.com',
+    sourceListType: 'CUSTOM',
+    itemType: 'SITE',
+  });
+  await telemetryService.recordBlockedEvent({
+    deviceUuid: ADULTO_DEVICE_UUID,
+    attemptedDomain: 'Instagram',
+    sourceListType: 'CUSTOM_APP',
+    itemType: 'APP',
+  });
+
+  // 5. Límite diario alcanzado en dispositivo protegido + deduplicación diaria
+  await telemetryService.recordAppUsageSnapshot({
+    deviceUuid: MATEO_UUID,
+    dateKey: '2026-04-17',
+    apps: [
+      {
+        packageName: 'com.zhiliaoapp.musically',
+        appName: 'TikTok',
+        usedMinutes: 60,
+        dailyLimitMinutes: 60,
+        isBlocked: true,
+      },
+    ],
+  });
+  // Repetido el mismo día no debe duplicar el push
+  await telemetryService.recordAppUsageSnapshot({
+    deviceUuid: MATEO_UUID,
+    dateKey: '2026-04-17',
+    apps: [
+      {
+        packageName: 'com.zhiliaoapp.musically',
+        appName: 'TikTok',
+        usedMinutes: 65,
+        dailyLimitMinutes: 60,
+        isBlocked: true,
+      },
+    ],
+  });
+
+  // 6. Eventos de seguridad: UNINSTALL_ATTEMPT, PERMISSION_REVOKED, APP_FORCE_STOP, DNS_TAMPERING
+  await telemetryService.recordSecurityEvent({
+    deviceUuid: MATEO_UUID,
+    eventType: 'UNINSTALL_ATTEMPT',
+    description: 'Intento de desinstalación',
+  });
+  await telemetryService.recordSecurityEvent({
+    deviceUuid: MATEO_UUID,
+    eventType: 'PERMISSION_REVOKED',
+    description: 'Se desactivó Accesibilidad',
+    metadata: { permissionName: 'accessibility' },
+  });
+  await telemetryService.recordSecurityEvent({
+    deviceUuid: MATEO_UUID,
+    eventType: 'APP_FORCE_STOP',
+    description: 'Intento de detención forzada',
+  });
+  await telemetryService.recordSecurityEvent({
+    deviceUuid: MATEO_UUID,
+    eventType: 'DNS_TAMPERING',
+    description: 'Cambio de DNS privado',
+  });
+
+  // 7. Solicitud de código OTP antidesinstalación
+  await deviceService.requestAntiUninstallCode({ deviceUuid: MATEO_UUID });
+
+  // 8. Vinculación completada de un nuevo dispositivo protegido
+  const pairing = await deviceService.generatePairingCode({
+    userId: TUTOR_ID,
+    childName: 'Sofía',
+    personType: 'MENOR',
+  });
+  await deviceService.confirmPairing({
+    pairingCode: pairing.pairingCode,
+    deviceUuid: 'uuid-sofia-new-001',
+    deviceName: 'Moto G Sofía',
+    model: 'Moto G54',
+    osVersion: 'Android 14',
+  });
+
+  // 9. Adulto protegido agrega sitio y app desde su dispositivo
+  await blocklistService.addDeviceCustomDomain(ADULTO_DEVICE_UUID, {
+    domain: 'casino-auto-agregado.com',
+  });
+  await blocklistService.addDeviceCustomApp(ADULTO_DEVICE_UUID, {
+    appName: 'Twitch',
+    packageName: 'tv.twitch.android.app',
+  });
+
+  // 10-12. Autoprotección del propio Responsable (sitio, app, 80% límite diario + deduplicación)
+  await telemetryService.recordSelfBlockedEvent({
+    userId: TUTOR_ID,
+    attemptedDomain: 'apuestas-propias.bet',
+    sourceListType: 'LOTBA',
+    itemType: 'SITE',
+  });
+  await telemetryService.recordSelfBlockedEvent({
+    userId: TUTOR_ID,
+    attemptedDomain: 'Instagram',
+    sourceListType: 'CUSTOM_APP',
+    itemType: 'APP',
+  });
+  await telemetryService.recordSelfAppUsageSnapshot({
+    userId: TUTOR_ID,
+    dateKey: '2026-04-17',
+    apps: [
+      // < 80% -> no debe disparar
+      { packageName: 'com.reddit.frontpage', appName: 'Reddit', usedMinutes: 30, dailyLimitMinutes: 60 },
+      // >= 80% y < 100% -> debe disparar
+      { packageName: 'com.instagram.android', appName: 'Instagram', usedMinutes: 50, dailyLimitMinutes: 60 },
+      // >= 100% -> ya alcanzó el límite, no es aviso previo del 80%
+      { packageName: 'com.zhiliaoapp.musically', appName: 'TikTok', usedMinutes: 60, dailyLimitMinutes: 60 },
+    ],
+  });
+  // Repetido el mismo día no debe duplicar el push
+  await telemetryService.recordSelfAppUsageSnapshot({
+    userId: TUTOR_ID,
+    dateKey: '2026-04-17',
+    apps: [
+      { packageName: 'com.instagram.android', appName: 'Instagram', usedMinutes: 54, dailyLimitMinutes: 60 },
+    ],
+  });
 
   await flush();
 
-  // 1. Sitio no autorizado LOTBA (Mateo)
-  const lotbaEmail = emailCalls.find((e) => e.subject === 'Se intentó acceder a un sitio no autorizado por LOTBA');
+  // Validaciones globales: todos los pushes van al Responsable, sin emojis ni placeholders
+  assert.ok(pushCalls.length >= 14, `se esperaban al menos 14 pushes, recibidos: ${pushCalls.length}`);
+  for (const push of pushCalls) {
+    assert.equal(push.userId, TUTOR_ID, `push ${push.data.type} debe ir únicamente al Responsable`);
+    noEmoji(push.title);
+    noEmoji(push.body);
+    noPushPlaceholder(push.title);
+    noPushPlaceholder(push.body);
+  }
+
+  // 1. Sitio LOTBA (Mateo)
+  const lotbaEmail = emailCalls.find(
+    (e) => e.subject === 'Se intentó acceder a un sitio no autorizado por LOTBA'
+  );
   assert.ok(lotbaEmail, 'email LOTBA bloqueado no enviado');
-  assert.ok(lotbaEmail!.html.includes('Mateo (13 años)'));
-  assert.ok(lotbaEmail!.html.includes(LINK));
-  noPlaceholder(lotbaEmail!.html!);
+  assert.ok(lotbaEmail!.html!.includes('Mateo (13 años)'));
+  assert.ok(lotbaEmail!.html!.includes(LINK));
+  noEmailPlaceholder(lotbaEmail!.html!);
   const lotbaPush = pushCalls.find((p) => p.data.type === 'lotba_blocked_site');
   assert.ok(lotbaPush, 'push LOTBA bloqueado no enviado');
   assert.ok(lotbaPush!.title.includes('Mateo (13 años)'));
 
-  // 2. Sitio lista personalizada (Mateo)
-  const customEmail = emailCalls.find((e) => e.subject === 'Se intentó acceder a un sitio de la lista personalizada');
-  assert.ok(customEmail, 'email lista personalizada no enviado');
-  assert.ok(customEmail!.html.includes('Mateo (13 años)'));
-  noPlaceholder(customEmail!.html!);
-  const customPush = pushCalls.find((p) => p.data.type === 'custom_blocked_site');
-  assert.ok(customPush, 'push lista personalizada no enviado');
+  // 2. Sitio lista personalizada (Mateo y Adulto Test)
+  const customPushes = pushCalls.filter((p) => p.data.type === 'custom_blocked_site');
+  assert.ok(
+    customPushes.some((p) => p.title.includes('Mateo (13 años)')),
+    'push custom_blocked_site de Mateo no enviado'
+  );
+  assert.ok(
+    customPushes.some((p) => p.title.includes('Adulto Test')),
+    'push custom_blocked_site de Adulto Test no enviado'
+  );
 
-  // 3. App bloqueada (Mateo) - usa BLOCKED_APP_NAME
-  const appEmail = emailCalls.find((e) => e.subject === 'Se intentó utilizar una app bloqueada');
-  assert.ok(appEmail, 'email app bloqueada no enviado');
-  assert.ok(appEmail!.html.includes('TikTok'));
-  assert.ok(appEmail!.html.includes('Mateo (13 años)'));
-  assert.ok(!appEmail!.html.includes('%BLOCKED_APP_NAME%'));
-  noPlaceholder(appEmail!.html!);
-  const appPush = pushCalls.find((p) => p.data.type === 'blocked_app_attempt');
-  assert.ok(appPush, 'push app bloqueada no enviado');
-  assert.ok(appPush!.title.includes('TikTok'));
+  // 3. App bloqueada (Mateo y Adulto Test)
+  const appPushes = pushCalls.filter((p) => p.data.type === 'blocked_app_attempt');
+  assert.ok(
+    appPushes.some((p) => p.title.includes('TikTok') && p.title.includes('Mateo (13 años)')),
+    'push blocked_app_attempt de Mateo no enviado'
+  );
+  assert.ok(
+    appPushes.some((p) => p.title.includes('Instagram') && p.title.includes('Adulto Test')),
+    'push blocked_app_attempt de Adulto Test no enviado'
+  );
 
-  // 4. Adulto protegido - sitio (dispositivo adulto)
-  const adultSiteEmail = emailCalls.find((e) => e.subject === 'Recordá que bloqueaste este sitio para tu bienestar' && e.html.includes('apuestas-online-ilegal.bet'));
-  assert.ok(adultSiteEmail, 'email adulto protegido sitio no enviado');
-  assert.ok(adultSiteEmail!.html.includes('Carlos Gutiérrez'));
-  noPlaceholder(adultSiteEmail!.html!);
-  const adultSitePush = pushCalls.find((p) => p.data.type === 'self_care_blocked_site');
-  assert.ok(adultSitePush, 'push adulto protegido sitio no enviado');
+  // 4. Límite diario alcanzado (protegido) deduplicado
+  const limitReachedPushes = pushCalls.filter(
+    (p) => p.data.type === 'protected_time_limit_reached'
+  );
+  assert.equal(limitReachedPushes.length, 1, 'protected_time_limit_reached debe deduplicarse por día');
+  assert.ok(limitReachedPushes[0].title.includes('TikTok'));
+  assert.ok(limitReachedPushes[0].title.includes('Mateo (13 años)'));
 
-  // 5. Adulto protegido - límite app (dispositivo adulto)
-  const adultAppEmail = emailCalls.find((e) => e.subject === 'Estás por alcanzar el límite de tiempo en TikTok');
-  assert.ok(adultAppEmail, 'email adulto protegido app límite no enviado');
-  assert.ok(adultAppEmail!.html.includes('TikTok'));
-  assert.ok(!adultAppEmail!.html.includes('%LIMITED_APP_NAME%'));
-  noPlaceholder(adultAppEmail!.html!);
-  const adultAppPush = pushCalls.find((p) => p.data.type === 'self_care_time_limit');
-  assert.ok(adultAppPush, 'push adulto protegido app límite no enviado');
-
-  // 6. Situación 5: intento de desinstalación -> email + push de template (no push genérico security_alert)
-  const uninstallEmail = emailCalls.find((e) => e.subject === 'Se intentó desinstalar la app');
-  assert.ok(uninstallEmail, 'situacion 5: email de desinstalacion no enviado');
-  assert.ok(uninstallEmail!.html.includes('Mateo (13 años)'));
-  assert.ok(uninstallEmail!.html.includes(LINK));
-  noPlaceholder(uninstallEmail!.html!);
+  // 5. Desinstalación (sin duplicar security_alert genérico)
   const uninstallPush = pushCalls.find((p) => p.data.type === 'uninstall_attempt');
-  assert.ok(uninstallPush, 'situacion 5: push de desinstalacion no enviado');
-  const genericPush = pushCalls.find((p) => p.data.type === 'security_alert');
-  assert.ok(!genericPush, 'situacion 5: no debe duplicarse el push generico de seguridad');
+  assert.ok(uninstallPush, 'push uninstall_attempt no enviado');
+  assert.ok(
+    !pushCalls.some((p) => p.data.type === 'security_alert'),
+    'no debe enviarse push genérico security_alert'
+  );
 
-  assert.ok(emailCalls.length >= 6, 'se esperaban al menos 6 emails');
-  assert.ok(pushCalls.length >= 6, 'se esperaban al menos 6 pushes');
+  // 6. Permiso deshabilitado con etiqueta legible
+  const permPush = pushCalls.find((p) => p.data.type === 'permission_disabled');
+  assert.ok(permPush, 'push permission_disabled no enviado');
+  assert.ok(permPush!.body.includes('Accesibilidad'));
+
+  // 7. Alteración de protección (APP_FORCE_STOP y DNS_TAMPERING)
+  const bypassPushes = pushCalls.filter((p) => p.data.type === 'security_bypass_attempt');
+  assert.equal(bypassPushes.length, 2, 'APP_FORCE_STOP y DNS_TAMPERING deben disparar security_bypass_attempt');
+
+  // 8. OTP antidesinstalación solicitado
+  const otpPush = pushCalls.find((p) => p.data.type === 'anti_uninstall_otp_requested');
+  assert.ok(otpPush, 'push anti_uninstall_otp_requested no enviado');
+  assert.ok(otpPush!.body.includes('Mateo (13 años)'));
+
+  // 9. Dispositivo vinculado
+  const linkedPush = pushCalls.find((p) => p.data.type === 'device_linked');
+  assert.ok(linkedPush, 'push device_linked no enviado');
+  assert.ok(linkedPush!.title.includes('Sofía'));
+
+  // 10. Adulto protegido agregó sitio y app
+  const adultAddedPushes = pushCalls.filter((p) => p.data.type === 'adult_added_block');
+  assert.equal(adultAddedPushes.length, 2, 'altas de sitio y app de Adulto Protegido deben notificar al Responsable');
+  assert.ok(adultAddedPushes.some((p) => p.body.includes('casino-auto-agregado.com')));
+  assert.ok(adultAddedPushes.some((p) => p.body.includes('Twitch')));
+
+  // 11. Autoprotección del Responsable: sitio, app y 80% límite diario
+  const selfSitePush = pushCalls.find((p) => p.data.type === 'self_protection_blocked_site');
+  assert.ok(selfSitePush, 'push self_protection_blocked_site no enviado');
+  assert.ok(selfSitePush!.title.includes('sitio bloqueado'));
+
+  const selfAppPush = pushCalls.find((p) => p.data.type === 'self_protection_blocked_app');
+  assert.ok(selfAppPush, 'push self_protection_blocked_app no enviado');
+  assert.ok(selfAppPush!.title.includes('Instagram'));
+
+  const selfLimitPushes = pushCalls.filter((p) => p.data.type === 'self_protection_time_limit');
+  assert.equal(
+    selfLimitPushes.length,
+    1,
+    'self_protection_time_limit debe enviarse una vez por día solo para la app en [80%, 100%)'
+  );
+  assert.ok(selfLimitPushes[0].title.includes('Instagram'));
+
+  // Confirmar que ningún tipo legado self_care_* existe
+  assert.ok(
+    !pushCalls.some((p) => String(p.data.type || '').startsWith('self_care_')),
+    'no deben emitirse pushes legados self_care_*'
+  );
 });

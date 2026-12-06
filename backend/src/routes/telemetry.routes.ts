@@ -8,6 +8,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { telemetryController } from '../controllers/telemetry.controller.js';
+import { requireAuth } from '../middlewares/auth.middleware.js';
 import { validateRequest } from '../middlewares/validation.middleware.js';
 
 const router = Router();
@@ -116,8 +117,47 @@ router.get('/pasatiempos/:deviceUuid', (req, res, next) =>
   telemetryController.getDevicePasatiempos(req, res, next),
 );
 
+// Esquema para bloqueo en Autoprotección del Responsable
+const selfBlockedEventSchema = z.object({
+  body: z.object({
+    attemptedDomain: z.string().min(1, 'El dominio o app bloqueada es requerido'),
+    sourceListType: z.string().optional(),
+    itemType: z.enum(['SITE', 'APP', 'site', 'app']).optional(),
+  }),
+});
+
+// Esquema para uso diario en Autoprotección del Responsable
+const selfAppUsageSnapshotSchema = z.object({
+  body: z.object({
+    dateKey: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    apps: z.array(
+      z.object({
+        packageName: z.string().min(1),
+        appName: z.string().min(1),
+        usedMinutes: z.number().min(0),
+        dailyLimitMinutes: z.number().min(0).nullable().optional(),
+        isBlocked: z.boolean().optional(),
+      }),
+    ),
+  }),
+});
+
 router.post('/app-usage', validateRequest(appUsageSnapshotSchema), (req, res, next) =>
   telemetryController.recordAppUsage(req, res, next),
+);
+
+router.post(
+  '/self/blocked',
+  requireAuth,
+  validateRequest(selfBlockedEventSchema),
+  (req, res, next) => telemetryController.recordSelfBlockedEvent(req, res, next),
+);
+
+router.post(
+  '/self/app-usage',
+  requireAuth,
+  validateRequest(selfAppUsageSnapshotSchema),
+  (req, res, next) => telemetryController.recordSelfAppUsage(req, res, next),
 );
 
 export const telemetryRoutes = router;

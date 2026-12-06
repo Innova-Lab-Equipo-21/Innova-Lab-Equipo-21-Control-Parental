@@ -7,7 +7,7 @@
 
 import { Request, Response, NextFunction } from 'express';
 import { telemetryService } from '../services/telemetry.service.js';
-import { ApiResponse } from '../types/index.js';
+import { AuthenticatedRequest, ApiResponse } from '../types/index.js';
 
 export class TelemetryController {
   /**
@@ -123,6 +123,62 @@ export class TelemetryController {
       res.status(201).json({
         success: true,
         message: 'Uso diario de aplicaciones registrado exitosamente',
+        data: result,
+      } satisfies ApiResponse);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Registra y notifica un evento de bloqueo de autoprotección del propio Responsable.
+   * POST /api/telemetry/self/blocked
+   */
+  public async recordSelfBlockedEvent(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const userId = req.user!.userId;
+      const { attemptedDomain, sourceListType, itemType } = req.body;
+      const event = await telemetryService.recordSelfBlockedEvent({
+        userId,
+        attemptedDomain,
+        sourceListType,
+        itemType,
+      });
+
+      res.status(201).json({
+        success: true,
+        message: 'Evento de autoprotección registrado exitosamente',
+        data: event,
+      } satisfies ApiResponse);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Evalúa el consumo diario de apps en autoprotección del propio Responsable.
+   * POST /api/telemetry/self/app-usage
+   */
+  public async recordSelfAppUsage(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const userId = req.user!.userId;
+      const result = await telemetryService.recordSelfAppUsageSnapshot({
+        userId,
+        dateKey: req.body.dateKey,
+        apps: req.body.apps,
+      });
+
+      res.status(201).json({
+        success: true,
+        message: 'Uso diario de autoprotección evaluado exitosamente',
         data: result,
       } satisfies ApiResponse);
     } catch (error) {

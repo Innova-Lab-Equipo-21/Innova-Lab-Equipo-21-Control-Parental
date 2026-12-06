@@ -86,6 +86,65 @@ class ProtectionTelemetrySync {
   }
 
   /**
+   * Drena los eventos de bloqueo nativos del propio dispositivo del Responsable
+   * (Autoprotección) y los envía al endpoint autenticado `/telemetry/self/blocked`.
+   */
+  public async flushSelfNativeBlockEventsToTelemetry(
+    lotbaDomains: string[] = []
+  ): Promise<number> {
+    if (this.flushBlockEventsPromise) {
+      return this.flushBlockEventsPromise;
+    }
+
+    const task = (async () => {
+      try {
+        const recentEvents = await vpnRulesBridge.getRecentBlockEvents();
+        if (!Array.isArray(recentEvents) || recentEvents.length === 0) {
+          return 0;
+        }
+
+        const normalizedLotba = lotbaDomains.map((d) => d.toLowerCase().trim());
+        let flushed = 0;
+
+        for (const ev of recentEvents) {
+          const target = (ev?.target || '').trim();
+          if (!target) continue;
+          const cleanTarget = target.toLowerCase();
+          const isApp = ev.type === 'APP';
+          const isLotba =
+            typeof ev.isLotba === 'boolean'
+              ? ev.isLotba
+              : !isApp &&
+                normalizedLotba.some(
+                  (d) => cleanTarget === d || cleanTarget.endsWith(`.${d}`)
+                );
+
+          try {
+            await apiService.reportSelfBlockedEvent({
+              attemptedDomain: target,
+              sourceListType: isLotba ? 'LOTBA' : 'CUSTOM',
+              itemType: isApp ? 'app' : 'site',
+              blockedAt: new Date(ev.timestamp || Date.now()).toISOString(),
+            });
+            flushed += 1;
+          } catch {
+            // Continuar con los eventos restantes
+          }
+        }
+
+        return flushed;
+      } catch {
+        return 0;
+      } finally {
+        this.flushBlockEventsPromise = null;
+      }
+    })();
+
+    this.flushBlockEventsPromise = task;
+    return task;
+  }
+
+  /**
    * Drena eventos de seguridad nativos (ej. UNINSTALL_ATTEMPT, VPN_DISABLED)
    * y los envía a PostgreSQL.
    */

@@ -10,6 +10,8 @@ import { env } from '../../config/environment.js';
 import { auth } from '../../config/firebase.js';
 import { mockDb } from '../../config/mock-database.js';
 import { AppError } from '../../middlewares/error.middleware.js';
+import { getWelcomeEmail } from '../../templates/emails/index.js';
+import { emailService } from '../email.service.js';
 import {
   exchangeCustomTokenForIdToken,
   exchangeGoogleIdTokenWithFirebase,
@@ -116,7 +118,9 @@ export async function loginWithGoogle(input: GoogleAuthInput) {
     let user = mockDb.users.find(
       (u) => (firebaseUid && u.id === firebaseUid) || u.email === email,
     );
+    let isNewUser = false;
     if (!user) {
+      isNewUser = true;
       user = {
         id: firebaseUid || `usr-google-${Date.now()}`,
         email,
@@ -125,6 +129,14 @@ export async function loginWithGoogle(input: GoogleAuthInput) {
         createdAt: new Date(),
       };
       mockDb.users.push(user);
+    }
+
+    if (isNewUser) {
+      const tpl = getWelcomeEmail({
+        displayName: user.fullName || 'Responsable',
+        link: 'baprotege://activity',
+      });
+      emailService.sendEmail(user.email, tpl.subject, tpl.text, tpl.html).catch(() => {});
     }
 
     return {
@@ -159,6 +171,12 @@ export async function loginWithGoogle(input: GoogleAuthInput) {
         isActive: true,
       },
     });
+
+    const tpl = getWelcomeEmail({
+      displayName: user.fullName || 'Responsable',
+      link: 'baprotege://activity',
+    });
+    emailService.sendEmail(user.email, tpl.subject, tpl.text, tpl.html).catch(() => {});
   }
 
   const token = firebaseToken || input.idToken || `google-federated-token-${user.id}`;

@@ -111,6 +111,7 @@ export const apiService = {
   // --------------------------------------------------------------------------
   sendHeartbeat: telemetryApi.sendHeartbeat.bind(telemetryApi),
   reportBlockedEvent: telemetryApi.reportBlockedEvent.bind(telemetryApi),
+  reportSelfBlockedEvent: telemetryApi.reportSelfBlockedEvent.bind(telemetryApi),
   getBlockedEvents: telemetryApi.getBlockedEvents.bind(telemetryApi),
   clearBlockedEvents: telemetryApi.clearBlockedEvents.bind(telemetryApi),
   reportSecurityEvent: telemetryApi.reportSecurityEvent.bind(telemetryApi),
@@ -121,6 +122,7 @@ export const apiService = {
   reportPasatiempoProgress: telemetryApi.reportPasatiempoProgress.bind(telemetryApi),
   getDevicePasatiemposHistory: telemetryApi.getDevicePasatiemposHistory.bind(telemetryApi),
   syncAppUsageSnapshot: telemetryApi.syncAppUsageSnapshot.bind(telemetryApi),
+  syncSelfAppUsageSnapshot: telemetryApi.syncSelfAppUsageSnapshot.bind(telemetryApi),
   getLocalAppUsageSnapshot: telemetryApi.getLocalAppUsageSnapshot.bind(telemetryApi),
   getActivityOverview: telemetryApi.getActivityOverview.bind(telemetryApi),
   getDeviceActivityMetrics: telemetryApi.getDeviceActivityMetrics.bind(telemetryApi),

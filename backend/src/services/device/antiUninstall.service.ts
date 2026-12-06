@@ -12,6 +12,7 @@ import { mockDb } from '../../config/mock-database.js';
 import { AppError } from '../../middlewares/error.middleware.js';
 import { getAntiUninstallOtpEmail } from '../../templates/emails/index.js';
 import { emailService } from '../email.service.js';
+import { notificationService } from '../notification.service.js';
 import { maskEmail } from './device.helpers.js';
 
 interface ActiveAntiUninstallCode {
@@ -47,6 +48,7 @@ async function resolveAntiUninstallKey(deviceUuidOrId: string): Promise<string> 
  */
 export async function requestAntiUninstallCode(input: { deviceUuid: string }) {
   let responsableEmail: string | null = null;
+  let responsableUserId: string | null = null;
   let deviceName = 'Dispositivo Protegido';
   let tutorName = 'Responsable';
   let canonicalKey = input.deviceUuid;
@@ -57,7 +59,8 @@ export async function requestAntiUninstallCode(input: { deviceUuid: string }) {
     );
     if (device) {
       canonicalKey = device.deviceUuid;
-      deviceName = device.deviceName || device.childName || deviceName;
+      responsableUserId = device.userId;
+      deviceName = device.childName || device.deviceName || deviceName;
       const user = mockDb.users.find((u) => u.id === device.userId);
       if (user?.email) {
         responsableEmail = user.email;
@@ -81,6 +84,7 @@ export async function requestAntiUninstallCode(input: { deviceUuid: string }) {
       );
     }
     canonicalKey = device.deviceUuid;
+    responsableUserId = device.userId;
     deviceName = device.childName || device.deviceName || deviceName;
     responsableEmail = device.user.email;
     if (device.user.fullName) {
@@ -145,6 +149,12 @@ export async function requestAntiUninstallCode(input: { deviceUuid: string }) {
       'No se pudo enviar el código al correo del responsable. Intentá nuevamente en unos minutos.',
       502,
     );
+  }
+
+  if (responsableUserId) {
+    notificationService
+      .sendAntiUninstallOtpRequestedAlert(responsableUserId, deviceName)
+      .catch(() => {});
   }
 
   return {

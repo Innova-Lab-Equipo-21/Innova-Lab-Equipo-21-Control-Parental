@@ -2,7 +2,8 @@
 // Proyecto: BA Protege+
 // Componente: Backend API — Registro de Eventos de Bloqueo y Seguridad
 // Archivo: src/services/telemetry/events.service.ts
-// Descripción: Persistencia y notificación de intentos bloqueados y eventos anti-bypass.
+// Descripción: Persistencia y notificación de intentos bloqueados (protegidos y
+//              autoprotección del responsable) y eventos anti-bypass.
 // ==============================================================================
 
 import { ProtectionStatus } from '@prisma/client';
@@ -17,11 +18,17 @@ import { AppError } from '../../middlewares/error.middleware.js';
 import {
   sendBlockedEventNotifications,
   sendSecurityEventNotifications,
+  sendSelfProtectionBlockedEventNotifications,
 } from './telemetryNotifications.service.js';
-import { RecordBlockedEventInput, RecordSecurityEventInput } from './types.js';
+import {
+  RecordBlockedEventInput,
+  RecordSecurityEventInput,
+  RecordSelfBlockedEventInput,
+} from './types.js';
 
 /**
- * Registra un evento de intento de acceso a un dominio o aplicación bloqueada.
+ * Registra un evento de intento de acceso a un dominio o aplicación bloqueada
+ * en un dispositivo protegido vinculado.
  */
 export async function recordBlockedEvent(input: RecordBlockedEventInput) {
   const rawSource = (input.sourceListType || 'LOTBA').toUpperCase();
@@ -85,6 +92,55 @@ export async function recordBlockedEvent(input: RecordBlockedEventInput) {
 }
 
 /**
+ * Procesa y notifica un evento de bloqueo ocurrido en el propio dispositivo
+ * del Responsable (Autoprotección).
+ */
+export async function recordSelfBlockedEvent(input: RecordSelfBlockedEventInput) {
+  const rawSource = (input.sourceListType || 'CUSTOM').toUpperCase();
+  const resolvedItemType =
+    input.itemType?.toUpperCase() === 'APP' || rawSource.endsWith('_APP') ? 'APP' : 'SITE';
+
+  let responsableName = 'Responsable';
+  let responsableEmail: string | null = null;
+
+  if (env.USE_MOCK_DATA) {
+    const user = mockDb.users.find((u) => u.id === input.userId);
+    if (!user) {
+      throw new AppError('Usuario no encontrado', 404);
+    }
+    responsableName = user.fullName || responsableName;
+    responsableEmail = user.email || null;
+  } else {
+    const user = await prisma.user.findUnique({
+      where: { id: input.userId },
+      select: { id: true, fullName: true, email: true },
+    });
+    if (!user) {
+      throw new AppError('Usuario no encontrado', 404);
+    }
+    responsableName = user.fullName || responsableName;
+    responsableEmail = user.email || null;
+  }
+
+  await sendSelfProtectionBlockedEventNotifications({
+    userId: input.userId,
+    responsableName,
+    responsableEmail,
+    attemptedDomain: input.attemptedDomain,
+    itemType: resolvedItemType,
+  }).catch(() => {});
+
+  return {
+    id: `evt-self-block-${Date.now()}`,
+    deviceId: 'self',
+    attemptedDomain: input.attemptedDomain,
+    sourceListType: rawSource,
+    itemType: resolvedItemType,
+    blockedAt: new Date(),
+  };
+}
+
+/**
  * Registra un evento de seguridad o intento de evasión (Anti-bypass).
  */
 export async function recordSecurityEvent(input: RecordSecurityEventInput) {
@@ -125,6 +181,8 @@ export async function recordSecurityEvent(input: RecordSecurityEventInput) {
         responsableEmail: responsable?.email,
         eventType: input.eventType,
         wasVpnActive: wasVpnActiveMock,
+        description: input.description,
+        metadata: input.metadata,
       });
     }
 
@@ -189,6 +247,8 @@ export async function recordSecurityEvent(input: RecordSecurityEventInput) {
       responsableEmail: deviceWithConfig.user?.email,
       eventType: input.eventType,
       wasVpnActive,
+      description: input.description,
+      metadata: input.metadata,
     });
   }
 

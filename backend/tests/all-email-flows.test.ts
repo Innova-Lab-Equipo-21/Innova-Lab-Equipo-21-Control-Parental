@@ -1,10 +1,11 @@
 // ==============================================================================
 // Proyecto: BA Protege+
-// Componente: Backend API — Teste automatizado de todos os 13 fluxos de e-mail
+// Componente: Backend API — Teste automatizado de todos os 17 fluxos de e-mail
 // Arquivo: tests/all-email-flows.test.ts
-// Descrição: Aciona os serviços reais (authService, deviceService, telemetryService)
-//            para validar que todos os 13 gatilhos disparam o e-mail correto sem
-//            placeholders pendentes.
+// Descrição: Aciona os serviços reais (authService, deviceService, blocklistService,
+//            telemetryService) para validar que todos os 17 templates (+ cadastro
+//            Google pela primeira vez) disparam o e-mail correto exclusivamente
+//            para o Responsable, sem placeholders pendentes nem entidades HTML cruas.
 //            Por padrão (CI / `npm test`), intercepta o envio SMTP sem disparar
 //            e-mails externos. Para testar entrega real via SMTP/Brevo, execute com:
 //              SEND_REAL_EMAIL_TO=destino@exemplo.com npx tsx --test tests/all-email-flows.test.ts
@@ -19,25 +20,33 @@ import { auth as firebaseAuth } from '../src/config/firebase.js';
 
 const authMod = await import('../src/services/auth.service.js');
 const deviceMod = await import('../src/services/device.service.js');
+const blocklistMod = await import('../src/services/blocklist.service.js');
 const telemetryMod = await import('../src/services/telemetry.service.js');
+const telemetryNotifMod = await import('../src/services/telemetry/telemetryNotifications.service.js');
 const emailMod = await import('../src/services/email.service.js');
 const notificationMod = await import('../src/services/notification.service.js');
 
 const { authService } = authMod;
 const { deviceService } = deviceMod;
+const { blocklistService } = blocklistMod;
 const { telemetryService } = telemetryMod;
+const { resetTimeLimitAlertDeduplication } = telemetryNotifMod;
 const { emailService } = emailMod;
 const { notificationService } = notificationMod;
 
 const REAL_TARGET_EMAIL = process.env.SEND_REAL_EMAIL_TO?.trim() || '';
 const TARGET_EMAIL = REAL_TARGET_EMAIL || 'teste-fluxos@baprotege.gob.ar';
+const GOOGLE_NEW_EMAIL = REAL_TARGET_EMAIL || 'google-nuevo@baprotege.gob.ar';
 const DISPLAY_NAME = 'Ricardo Bezerra';
 const MINOR_NAME = 'Mateo (13 años)';
+const ADULT_NAME = 'Martín (Adulto)';
 const MINOR_DEVICE_UUID = 'uuid-email-flow-minor-001';
 const ADULT_DEVICE_UUID = 'uuid-email-flow-adult-001';
 const TEST_USER_UID = 'usr-email-flow-001';
 
 const PLACEHOLDER_REGEX = /%[A-Z_]+%/;
+const RAW_HTML_ENTITY_REGEX = /&(zwnj|middot|nbsp|amp|lt|gt|quot|apos|#39);/i;
+const EMOJI_REGEX = /\p{Extended_Pictographic}/u;
 
 interface CapturedEmail {
   index: number;
@@ -82,7 +91,7 @@ const pendingPromises: Promise<unknown>[] = [];
     const res = await originalSendEmail(to, subject, text, html);
     entry.result = res;
     console.log(
-      `[${String(entry.index).padStart(2, '0')}/13] ${res.success ? 'OK' : 'FAIL'} (${res.provider ?? 'n/a'}) -> ${to} | ${subject}${res.error ? ` | ${res.error}` : ''}`,
+      `[${String(entry.index).padStart(2, '0')}/18] ${res.success ? 'OK' : 'FAIL'} (${res.provider ?? 'n/a'}) -> ${to} | ${subject}${res.error ? ` | ${res.error}` : ''}`,
     );
     return res;
   });
@@ -126,9 +135,10 @@ function assertValidEmail(
   label: string,
   expectedSubject: string,
   expectedSnippets: string[],
+  expectedTo: string = TARGET_EMAIL,
 ) {
   assert.ok(entry, `[${label}] e-mail não foi disparado`);
-  assert.strictEqual(entry.to, TARGET_EMAIL, `[${label}] destinatário incorreto`);
+  assert.strictEqual(entry.to, expectedTo, `[${label}] destinatário incorreto`);
   assert.strictEqual(entry.subject, expectedSubject, `[${label}] assunto incorreto`);
   assert.ok(entry.html && entry.html.length > 0, `[${label}] HTML vazio`);
   assert.ok(entry.text && entry.text.length > 0, `[${label}] texto plano vazio`);
@@ -139,6 +149,14 @@ function assertValidEmail(
   assert.ok(
     !PLACEHOLDER_REGEX.test(entry.subject),
     `[${label}] assunto contém placeholder não substituído`,
+  );
+  assert.ok(
+    !RAW_HTML_ENTITY_REGEX.test(entry.text),
+    `[${label}] texto plano contém entidade HTML crua: ${entry.text.match(RAW_HTML_ENTITY_REGEX)?.[0]}`,
+  );
+  assert.ok(
+    !EMOJI_REGEX.test(entry.subject) && !EMOJI_REGEX.test(entry.text),
+    `[${label}] e-mail não deve conter emojis`,
   );
   for (const snippet of expectedSnippets) {
     assert.ok(
@@ -153,10 +171,11 @@ function assertValidEmail(
   );
 }
 
-test('todos os 13 gatilhos de e-mail disparam corretamente pelos serviços (auth, device, telemetry)', async () => {
+test('todos os 17 templates de e-mail (+ boas-vindas no Google Login) disparam corretamente pelos serviços', async () => {
   capturedEmails.length = 0;
+  resetTimeLimitAlertDeduplication();
 
-  // 1. Boas-vindas (authService.register)
+  // 1. Boas-vindas por cadastro tradicional (authService.register)
   const registered = await authService.register({
     email: TARGET_EMAIL,
     password: 'Password123!',
@@ -165,10 +184,22 @@ test('todos os 13 gatilhos de e-mail disparam corretamente pelos serviços (auth
   const userId = registered.user.id;
   assert.strictEqual(userId, TEST_USER_UID);
 
-  // 2. Redefinição de senha (authService.recoverPassword)
+  // 2. Boas-vindas no primeiro cadastro com Google Sign-In (e não reenviar no segundo login)
+  if (!REAL_TARGET_EMAIL) {
+    await authService.googleLogin({
+      email: GOOGLE_NEW_EMAIL,
+      fullName: 'Lucía Google',
+    });
+    await authService.googleLogin({
+      email: GOOGLE_NEW_EMAIL,
+      fullName: 'Lucía Google',
+    });
+  }
+
+  // 3. Redefinição de senha (authService.recoverPassword)
   await authService.recoverPassword(TARGET_EMAIL);
 
-  // 3. Dispositivo vinculado (deviceService.generatePairingCode + confirmPairing)
+  // 4. Dispositivo vinculado (deviceService.generatePairingCode + confirmPairing)
   const pairing = await deviceService.generatePairingCode({
     userId,
     childName: MINOR_NAME,
@@ -180,13 +211,13 @@ test('todos os 13 gatilhos de e-mail disparam corretamente pelos serviços (auth
     deviceName: 'Samsung Galaxy Mateo',
   });
 
-  // 4. Código OTP anti-desinstalação (deviceService.requestAntiUninstallCode)
+  // 5. Código OTP anti-desinstalação (deviceService.requestAntiUninstallCode)
   const otpResult = await deviceService.requestAntiUninstallCode({
     deviceUuid: MINOR_DEVICE_UUID,
   });
   assert.ok(otpResult.code && /^\d{6}$/.test(otpResult.code), 'OTP de 6 dígitos esperado');
 
-  // 5. Site bloqueado LOTBA (telemetryService.recordBlockedEvent)
+  // 6. Site bloqueado LOTBA (telemetryService.recordBlockedEvent)
   await telemetryService.recordBlockedEvent({
     deviceUuid: MINOR_DEVICE_UUID,
     attemptedDomain: 'apuestas-online-ilegal.bet',
@@ -194,7 +225,7 @@ test('todos os 13 gatilhos de e-mail disparam corretamente pelos serviços (auth
     itemType: 'SITE',
   });
 
-  // 6. Site bloqueado lista personalizada (telemetryService.recordBlockedEvent)
+  // 7. Site bloqueado lista personalizada (telemetryService.recordBlockedEvent)
   await telemetryService.recordBlockedEvent({
     deviceUuid: MINOR_DEVICE_UUID,
     attemptedDomain: 'juegos-violentos-online.com',
@@ -202,7 +233,7 @@ test('todos os 13 gatilhos de e-mail disparam corretamente pelos serviços (auth
     itemType: 'SITE',
   });
 
-  // 7. App bloqueado (telemetryService.recordBlockedEvent)
+  // 8. App bloqueado (telemetryService.recordBlockedEvent)
   await telemetryService.recordBlockedEvent({
     deviceUuid: MINOR_DEVICE_UUID,
     attemptedDomain: 'TikTok',
@@ -210,7 +241,21 @@ test('todos os 13 gatilhos de e-mail disparam corretamente pelos serviços (auth
     itemType: 'APP',
   });
 
-  // 8. Permissão desativada (telemetryService.processHeartbeat: todas ativas -> VPN e Accesibilidad revogadas)
+  // 9. Protegido atingiu limite de tempo em app (telemetryService.recordAppUsageSnapshot >= 100%)
+  await telemetryService.recordAppUsageSnapshot({
+    deviceUuid: MINOR_DEVICE_UUID,
+    dateKey: '2026-04-17',
+    apps: [
+      {
+        packageName: 'com.google.android.youtube',
+        appName: 'YouTube',
+        usedMinutes: 60,
+        dailyLimitMinutes: 60,
+      },
+    ],
+  });
+
+  // 10. Permissão desativada (telemetryService.processHeartbeat: todas ativas -> VPN e Accesibilidad revogadas)
   await telemetryService.processHeartbeat({
     deviceUuid: MINOR_DEVICE_UUID,
     vpnActive: true,
@@ -240,20 +285,27 @@ test('todos os 13 gatilhos de e-mail disparam corretamente pelos serviços (auth
     },
   });
 
-  // 9. Tentativa de desinstalação (telemetryService.recordSecurityEvent)
+  // 11. Tentativa de desinstalação (telemetryService.recordSecurityEvent UNINSTALL_ATTEMPT)
   await telemetryService.recordSecurityEvent({
     deviceUuid: MINOR_DEVICE_UUID,
     eventType: 'UNINSTALL_ATTEMPT',
     description: 'Intento de desinstalación detectado no dispositivo de teste',
   });
 
-  // Registra dispositivo adulto vinculado ao mesmo usuário para os 4 fluxos de autoproteção / adulto protegido
+  // 12. Tentativa de evasão de proteção (telemetryService.recordSecurityEvent DNS_TAMPERING)
+  await telemetryService.recordSecurityEvent({
+    deviceUuid: MINOR_DEVICE_UUID,
+    eventType: 'DNS_TAMPERING',
+    description: 'Manipulación de DNS detectada',
+  });
+
+  // Registra dispositivo Adulto Protegido vinculado ao mesmo usuário
   mockDb.devices.push({
     id: 'dev-email-flow-adult-001',
     userId,
     deviceUuid: ADULT_DEVICE_UUID,
     deviceName: 'Celular Adulto',
-    childName: DISPLAY_NAME,
+    childName: ADULT_NAME,
     personType: 'ADULTO',
     model: 'Pixel 8',
     osVersion: 'Android 14',
@@ -282,143 +334,188 @@ test('todos os 13 gatilhos de e-mail disparam corretamente pelos serviços (auth
     },
   });
 
-  // 10. Autoproteção — lembrete de site bloqueado
-  await telemetryService.recordBlockedEvent({
-    deviceUuid: ADULT_DEVICE_UUID,
+  // 13. Adulto Protegido adicionou novo bloqueio (blocklistService.addDeviceCustomDomain)
+  await blocklistService.addDeviceCustomDomain(ADULT_DEVICE_UUID, {
+    domain: 'apuestas-deportivas.bet',
+    category: 'Apuestas',
+  });
+
+  // 14. Autoproteção — lembrete de site bloqueado (próprio Responsable)
+  await telemetryService.recordSelfBlockedEvent({
+    userId,
     attemptedDomain: 'casino-online-prohibido.com',
     sourceListType: 'CUSTOM',
     itemType: 'SITE',
   });
 
-  // 11. Autoproteção — limite de tempo em app
-  await telemetryService.recordBlockedEvent({
-    deviceUuid: ADULT_DEVICE_UUID,
-    attemptedDomain: 'Instagram',
+  // 15. Autoproteção — lembrete de app bloqueado (próprio Responsable)
+  await telemetryService.recordSelfBlockedEvent({
+    userId,
+    attemptedDomain: 'Bet365',
     sourceListType: 'CUSTOM',
     itemType: 'APP',
   });
 
-  // 12. Adulto protegido — lembrete de site bloqueado
-  await telemetryService.recordBlockedEvent({
-    deviceUuid: ADULT_DEVICE_UUID,
-    attemptedDomain: 'apuestas-deportivas.bet',
-    sourceListType: 'ADULTO_PROTEGIDO',
-    itemType: 'SITE',
+  // 16. Autoproteção — limite de tempo em app (próprio Responsable, >= 80% e < 100%)
+  await telemetryService.recordSelfAppUsageSnapshot({
+    userId,
+    dateKey: '2026-04-17',
+    apps: [
+      {
+        packageName: 'com.instagram.android',
+        appName: 'Instagram',
+        usedMinutes: 50,
+        dailyLimitMinutes: 60,
+      },
+    ],
   });
 
-  // 13. Adulto protegido — limite de tempo em app
-  await telemetryService.recordBlockedEvent({
-    deviceUuid: ADULT_DEVICE_UUID,
-    attemptedDomain: 'YouTube',
-    sourceListType: 'ADULTO_PROTEGIDO_APP',
-    itemType: 'APP',
-  });
+  // 17. Dispositivo desvinculado (deviceService.deleteDevice)
+  await deviceService.deleteDevice(userId, MINOR_DEVICE_UUID);
 
-  await waitForAllEmails(13);
+  // 18. Conta eliminada (authService.deleteAccount) — sempre por último
+  await authService.deleteAccount(userId);
+
+  const expectedCount = REAL_TARGET_EMAIL ? 17 : 18;
+  await waitForAllEmails(expectedCount);
 
   assert.strictEqual(
     capturedEmails.length,
-    13,
-    `Esperados exatamente 13 e-mails disparados, recebidos ${capturedEmails.length}`,
+    expectedCount,
+    `Esperados exatamente ${expectedCount} e-mails disparados, recebidos ${capturedEmails.length}`,
   );
 
-  // Validação individual dos 13 casos
+  // Validação individual dos casos
   assertValidEmail(
-    capturedEmails.find((e) => e.subject === 'Te damos la bienvenida a BA Protege +'),
-    '1. Boas-vindas',
+    capturedEmails.find((e) => e.subject === 'Te damos la bienvenida a BA Protege +' && e.to === TARGET_EMAIL),
+    '1. Boas-vindas (registro)',
     'Te damos la bienvenida a BA Protege +',
     [DISPLAY_NAME, 'baprotege://activity'],
   );
 
+  if (!REAL_TARGET_EMAIL) {
+    const googleWelcomeEmails = capturedEmails.filter(
+      (e) => e.subject === 'Te damos la bienvenida a BA Protege +' && e.to === GOOGLE_NEW_EMAIL,
+    );
+    assert.strictEqual(googleWelcomeEmails.length, 1, 'Google Login deve enviar boas-vindas apenas no 1º acesso');
+    assertValidEmail(
+      googleWelcomeEmails[0],
+      '2. Boas-vindas (Google Sign-In)',
+      'Te damos la bienvenida a BA Protege +',
+      ['Lucía Google', 'baprotege://activity'],
+      GOOGLE_NEW_EMAIL,
+    );
+  }
+
   assertValidEmail(
     capturedEmails.find((e) => e.subject === 'Restablecé tu contraseña de BA Protege +'),
-    '2. Redefinição de senha',
+    '3. Redefinição de senha',
     'Restablecé tu contraseña de BA Protege +',
     [DISPLAY_NAME, 'https://baprotegemas.netlify.app/reset-password'],
   );
 
   assertValidEmail(
     capturedEmails.find((e) => e.subject === `¡Listo! Ya vinculaste el dispositivo de ${MINOR_NAME}`),
-    '3. Dispositivo vinculado',
+    '4. Dispositivo vinculado',
     `¡Listo! Ya vinculaste el dispositivo de ${MINOR_NAME}`,
     [DISPLAY_NAME, MINOR_NAME, 'baprotege://activity'],
   );
 
   assertValidEmail(
     capturedEmails.find((e) => e.subject === 'Código para desactivar la protección en BA Protege +'),
-    '4. Código OTP anti-desinstalação',
+    '5. Código OTP anti-desinstalação',
     'Código para desactivar la protección en BA Protege +',
     [DISPLAY_NAME, otpResult.code!, 'baprotege://actividad'],
   );
 
   assertValidEmail(
     capturedEmails.find((e) => e.subject === 'Se intentó acceder a un sitio no autorizado por LOTBA'),
-    '5. Site bloqueado LOTBA',
+    '6. Site bloqueado LOTBA',
     'Se intentó acceder a un sitio no autorizado por LOTBA',
     [DISPLAY_NAME, MINOR_NAME, 'baprotege://activity'],
   );
 
   assertValidEmail(
     capturedEmails.find((e) => e.subject === 'Se intentó acceder a un sitio de la lista personalizada'),
-    '6. Site lista personalizada',
+    '7. Site lista personalizada',
     'Se intentó acceder a un sitio de la lista personalizada',
     [DISPLAY_NAME, MINOR_NAME, 'baprotege://activity'],
   );
 
   assertValidEmail(
     capturedEmails.find((e) => e.subject === 'Se intentó utilizar una app bloqueada'),
-    '7. App bloqueado',
+    '8. App bloqueado',
     'Se intentó utilizar una app bloqueada',
     [DISPLAY_NAME, MINOR_NAME, 'TikTok', 'baprotege://activity'],
   );
 
   assertValidEmail(
+    capturedEmails.find((e) => e.subject === `${MINOR_NAME} alcanzó el límite en YouTube`),
+    '9. Protegido atingiu limite de tempo',
+    `${MINOR_NAME} alcanzó el límite en YouTube`,
+    [DISPLAY_NAME, MINOR_NAME, 'YouTube', 'baprotege://activity'],
+  );
+
+  assertValidEmail(
     capturedEmails.find((e) => e.subject === 'Se desactivó un permiso'),
-    '8. Permissão desativada',
+    '10. Permissão desativada',
     'Se desactivó un permiso',
-    [DISPLAY_NAME, MINOR_NAME, 'VPN, Accesibilidad', 'https://baprotegemas.netlify.app/settings'],
+    [DISPLAY_NAME, MINOR_NAME, 'VPN, Accesibilidad', 'baprotege://dispositivos'],
   );
 
   assertValidEmail(
     capturedEmails.find((e) => e.subject === 'Se intentó desinstalar la app'),
-    '9. Tentativa de desinstalação',
+    '11. Tentativa de desinstalação',
     'Se intentó desinstalar la app',
     [DISPLAY_NAME, MINOR_NAME, 'baprotege://activity'],
   );
 
   assertValidEmail(
-    capturedEmails.find(
-      (e) =>
-        e.subject === 'Recordá que bloqueaste este sitio para tu bienestar' &&
-        e.html?.includes('casino-online-prohibido.com'),
-    ),
-    '10. Autoproteção — site bloqueado',
+    capturedEmails.find((e) => e.subject === `Revisá la protección de ${MINOR_NAME}`),
+    '12. Tentativa de evasão de proteção (DNS/Force stop)',
+    `Revisá la protección de ${MINOR_NAME}`,
+    [DISPLAY_NAME, MINOR_NAME, 'baprotege://activity'],
+  );
+
+  assertValidEmail(
+    capturedEmails.find((e) => e.subject === `${ADULT_NAME} sumó un bloqueo a su lista`),
+    '13. Adulto Protegido somou bloqueio',
+    `${ADULT_NAME} sumó un bloqueo a su lista`,
+    [DISPLAY_NAME, ADULT_NAME, 'apuestas-deportivas.bet', 'baprotege://sites-and-apps'],
+  );
+
+  assertValidEmail(
+    capturedEmails.find((e) => e.subject === 'Recordá que bloqueaste este sitio para tu bienestar'),
+    '14. Autoproteção — site bloqueado',
     'Recordá que bloqueaste este sitio para tu bienestar',
-    [DISPLAY_NAME, 'casino-online-prohibido.com', 'Queríamos recordarte que intentaste entrar a', 'baprotege://sites-and-apps'],
+    [DISPLAY_NAME, 'casino-online-prohibido.com', 'baprotege://sites-and-apps'],
+  );
+
+  assertValidEmail(
+    capturedEmails.find((e) => e.subject === 'Recordá que bloqueaste Bet365 para tu bienestar'),
+    '15. Autoproteção — app bloqueado',
+    'Recordá que bloqueaste Bet365 para tu bienestar',
+    [DISPLAY_NAME, 'Bet365', 'baprotege://sites-and-apps'],
   );
 
   assertValidEmail(
     capturedEmails.find((e) => e.subject === 'Estás por superar el tiempo límite en Instagram'),
-    '11. Autoproteção — limite de app',
+    '16. Autoproteção — limite de app',
     'Estás por superar el tiempo límite en Instagram',
     [DISPLAY_NAME, 'Instagram', 'baprotege://limits'],
   );
 
   assertValidEmail(
-    capturedEmails.find(
-      (e) =>
-        e.subject === 'Recordá que bloqueaste este sitio para tu bienestar' &&
-        e.html?.includes('apuestas-deportivas.bet'),
-    ),
-    '12. Adulto protegido — site bloqueado',
-    'Recordá que bloqueaste este sitio para tu bienestar',
-    [DISPLAY_NAME, 'apuestas-deportivas.bet', 'Notamos que intentaste entrar a', 'baprotege://sites-and-apps'],
+    capturedEmails.find((e) => e.subject === `Desvinculaste el dispositivo de ${MINOR_NAME}`),
+    '17. Dispositivo desvinculado',
+    `Desvinculaste el dispositivo de ${MINOR_NAME}`,
+    [DISPLAY_NAME, MINOR_NAME, 'baprotege://dispositivos'],
   );
 
   assertValidEmail(
-    capturedEmails.find((e) => e.subject === 'Estás por alcanzar el límite de tiempo en YouTube'),
-    '13. Adulto protegido — limite de app',
-    'Estás por alcanzar el límite de tiempo en YouTube',
-    [DISPLAY_NAME, 'YouTube', 'baprotege://activity'],
+    capturedEmails.find((e) => e.subject === 'Eliminaste tu cuenta de BA Protege +'),
+    '18. Conta eliminada',
+    'Eliminaste tu cuenta de BA Protege +',
+    [DISPLAY_NAME, 'https://baprotegemas.netlify.app/'],
   );
 });

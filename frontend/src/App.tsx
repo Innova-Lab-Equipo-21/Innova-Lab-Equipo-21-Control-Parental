@@ -41,6 +41,7 @@ import { safeStorage } from './services/api/client';
 import { protectionService } from './services/protection.service';
 import { apiService } from './services/api.service';
 import {
+  PushTargetTab,
   syncFcmTokenWithBackend,
   subscribeToPushNotifications,
 } from './services/pushNotifications.service';
@@ -73,6 +74,12 @@ export function App(): React.JSX.Element {
 
   // Pantalla activa persistida
   const [activeScreen, setActiveScreen] = useState<ActiveScreenType>('ONBOARDING');
+
+  // Destino solicitado al tocar una notificación push (solo Responsable)
+  const [pushTargetTab, setPushTargetTab] = useState<{
+    tab: PushTargetTab;
+    nonce: number;
+  } | null>(null);
 
   // Hidratar estado de sesión persistido al iniciar la aplicación
   useEffect(() => {
@@ -166,18 +173,20 @@ export function App(): React.JSX.Element {
     });
   }, []);
 
-  // Sincronizar token FCM al restaurar/iniciar sesión del Responsable y escuchar mensajes en primer plano
+  // Sincronizar token FCM y escuchar notificaciones push exclusivamente para el Responsable
   useEffect(() => {
-    if (!isHydrated) {
+    const isResponsibleSession = currentMode === 'PARENT' && isParentLoggedIn;
+    if (!isHydrated || !isResponsibleSession) {
       return;
     }
 
-    if (isParentLoggedIn) {
-      syncFcmTokenWithBackend().catch(() => {});
-    }
+    syncFcmTokenWithBackend().catch(() => {});
 
-    return subscribeToPushNotifications(isParentLoggedIn);
-  }, [isHydrated, isParentLoggedIn]);
+    return subscribeToPushNotifications(true, (targetTab) => {
+      setPushTargetTab({ tab: targetTab, nonce: Date.now() });
+      setActiveScreen('DASHBOARD');
+    });
+  }, [isHydrated, currentMode, isParentLoggedIn]);
 
   // Manejador de selección de modo
   const handleSelectMode = async (mode: AppMode) => {
@@ -507,6 +516,7 @@ export function App(): React.JSX.Element {
             initialUser={parentUser}
             initialToken={parentToken}
             initialAction={responsibleActionType}
+            requestedTab={pushTargetTab}
             onExitMode={handleExitMode}
             onLogout={handleParentLogout}
           />

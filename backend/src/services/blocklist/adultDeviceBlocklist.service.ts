@@ -9,16 +9,23 @@ import { prisma } from '../../config/database.js';
 import { env } from '../../config/environment.js';
 import { mockDb } from '../../config/mock-database.js';
 import { AppError } from '../../middlewares/error.middleware.js';
+import { getAdultAddedBlockEmail } from '../../templates/emails/index.js';
+import { emailService } from '../email.service.js';
+import { notificationService } from '../notification.service.js';
 import { addCustomApp } from './customApps.service.js';
 import { addCustomDomain } from './customDomains.service.js';
 
-async function resolveAuthorizedAdultDevice(deviceUuid: string): Promise<{
+interface AuthorizedAdultDevice {
   id: string;
   userId: string;
   deviceName: string;
   childName: string | null;
   personType: string | null;
-}> {
+  responsableName: string;
+  responsableEmail: string | null;
+}
+
+async function resolveAuthorizedAdultDevice(deviceUuid: string): Promise<AuthorizedAdultDevice> {
   if (env.USE_MOCK_DATA) {
     const device = mockDb.devices.find(
       (d) => d.isActive && (d.deviceUuid === deviceUuid || d.id === deviceUuid),
@@ -32,12 +39,15 @@ async function resolveAuthorizedAdultDevice(deviceUuid: string): Promise<{
         403,
       );
     }
+    const responsable = mockDb.users.find((u) => u.id === device.userId);
     return {
       id: device.id,
       userId: device.userId,
       deviceName: device.deviceName,
       childName: device.childName || null,
       personType: device.personType || null,
+      responsableName: responsable?.fullName || 'Responsable',
+      responsableEmail: responsable?.email || null,
     };
   }
 
@@ -52,6 +62,12 @@ async function resolveAuthorizedAdultDevice(deviceUuid: string): Promise<{
       deviceName: true,
       childName: true,
       personType: true,
+      user: {
+        select: {
+          fullName: true,
+          email: true,
+        },
+      },
     },
   });
 
@@ -66,7 +82,37 @@ async function resolveAuthorizedAdultDevice(deviceUuid: string): Promise<{
     );
   }
 
-  return device;
+  return {
+    id: device.id,
+    userId: device.userId,
+    deviceName: device.deviceName,
+    childName: device.childName,
+    personType: device.personType,
+    responsableName: device.user?.fullName || 'Responsable',
+    responsableEmail: device.user?.email || null,
+  };
+}
+
+function notifyResponsableAdultAddedBlock(
+  device: AuthorizedAdultDevice,
+  protectedName: string,
+  itemName: string,
+) {
+  notificationService
+    .sendAdultAddedBlockAlert(device.userId, protectedName, itemName)
+    .catch(() => {});
+
+  if (device.responsableEmail) {
+    const tpl = getAdultAddedBlockEmail({
+      displayName: device.responsableName,
+      protectedName,
+      itemName,
+      link: 'baprotege://sites-and-apps',
+    });
+    emailService
+      .sendEmail(device.responsableEmail, tpl.subject, tpl.text, tpl.html)
+      .catch(() => {});
+  }
 }
 
 /**
@@ -78,17 +124,23 @@ export async function addDeviceCustomDomain(
   input: { domain: string; category?: string },
 ) {
   const device = await resolveAuthorizedAdultDevice(deviceUuid);
+  const protectedName = device.childName || device.deviceName;
 
-  return addCustomDomain({
+  const created = await addCustomDomain({
     userId: device.userId,
     domain: input.domain,
     category: input.category || 'Personalizado',
     applyToAll: false,
     deviceIds: [device.id],
     createdBy: 'ADULTO_PROTEGIDO',
-    createdByName: device.childName || device.deviceName,
+    createdByName: protectedName,
     sourceDeviceId: device.id,
   });
+
+  const itemName = (created as any)?.domain || input.domain;
+  notifyResponsableAdultAddedBlock(device, protectedName, itemName);
+
+  return created;
 }
 
 /**
@@ -100,8 +152,9 @@ export async function addDeviceCustomApp(
   input: { appName: string; packageName?: string; category?: string },
 ) {
   const device = await resolveAuthorizedAdultDevice(deviceUuid);
+  const protectedName = device.childName || device.deviceName;
 
-  return addCustomApp({
+  const created = await addCustomApp({
     userId: device.userId,
     appName: input.appName,
     packageName: input.packageName,
@@ -110,7 +163,12 @@ export async function addDeviceCustomApp(
     deviceIds: [device.id],
     dailyLimitMinutes: null,
     createdBy: 'ADULTO_PROTEGIDO',
-    createdByName: device.childName || device.deviceName,
+    createdByName: protectedName,
     sourceDeviceId: device.id,
   });
+
+  const itemName = (created as any)?.appName || input.appName;
+  notifyResponsableAdultAddedBlock(device, protectedName, itemName);
+
+  return created;
 }

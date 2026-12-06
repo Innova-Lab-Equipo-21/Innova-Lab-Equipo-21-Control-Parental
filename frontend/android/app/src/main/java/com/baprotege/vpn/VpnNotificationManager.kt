@@ -72,7 +72,7 @@ class VpnNotificationManager(private val context: Context) {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val title = if (isProtected) "🛡️ BA Protege+ Activo" else "⚠️ Protección Pausada"
+        val title = if (isProtected) "BA Protege+ activo" else "Protección pausada"
         val text = if (isProtected) {
             "Navegación segura y protección activa"
         } else {

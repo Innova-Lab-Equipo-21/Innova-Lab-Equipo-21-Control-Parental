@@ -13,9 +13,23 @@ export interface PushTemplate {
   data: Record<string, string>;
 }
 
+export type ResponsablePushTemplateKey =
+  | 'lotba_blocked_site'
+  | 'custom_blocked_site'
+  | 'blocked_app_attempt'
+  | 'protected_time_limit_reached'
+  | 'permission_disabled'
+  | 'uninstall_attempt'
+  | 'anti_uninstall_otp_requested'
+  | 'security_bypass_attempt'
+  | 'device_linked'
+  | 'adult_added_block'
+  | 'self_protection_blocked_site'
+  | 'self_protection_blocked_app'
+  | 'self_protection_time_limit';
+
 export interface PushTemplates {
-  responsable: Record<string, PushTemplate>;
-  protegido_mayor: Record<string, PushTemplate>;
+  responsable: Record<ResponsablePushTemplateKey, PushTemplate>;
 }
 
 export function loadPushTemplates(): PushTemplates {
@@ -41,12 +55,12 @@ export function loadPushTemplates(): PushTemplates {
 }
 
 export function getPushTemplate(
-  audience: 'responsable' | 'protegido_mayor',
-  templateKey: string,
-  variables: Record<string, string> = {}
+  audience: 'responsable',
+  templateKey: ResponsablePushTemplateKey,
+  variables: Record<string, string> = {},
 ): PushTemplate {
   const templates = loadPushTemplates();
-  const template = templates[audience][templateKey];
+  const template = templates[audience]?.[templateKey];
 
   if (!template) {
     throw new Error(`Push template not found: ${audience}.${templateKey}`);
@@ -64,15 +78,8 @@ function replaceVariables(text: string, variables: Record<string, string>): stri
 }
 
 export function getResponsableTemplate(
-  templateKey: string,
-  variables: Record<string, string>
-) {
+  templateKey: ResponsablePushTemplateKey,
+  variables: Record<string, string> = {},
+): PushTemplate {
   return getPushTemplate('responsable', templateKey, variables);
-}
-
-export function getProtegidoMayorTemplate(
-  templateKey: string,
-  variables: Record<string, string>
-) {
-  return getPushTemplate('protegido_mayor', templateKey, variables);
 }

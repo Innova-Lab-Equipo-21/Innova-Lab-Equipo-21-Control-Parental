@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <!--
   Proyecto: BA Protege +
-  Plantilla: Correo recordatorio para protegido mayor de edad (límite de tiempo en una aplicación)
+  Plantilla: Correo de recordatorio de autoprotección al intentar abrir una app bloqueada
   Remitente: BA Protege +
-  Asunto: Estás por alcanzar el límite de tiempo en %LIMITED_APP_NAME%
+  Asunto: Recordá que bloqueaste %BLOCKED_APP_NAME% para tu bienestar
   Variables dinámicas:
-    - %DISPLAY_NAME%: Nombre del protegido mayor de edad
-    - %LIMITED_APP_NAME%: Nombre de la aplicación con límite de tiempo
-    - %LINK%: Enlace para ver la actividad en BA Protege +
+    - %DISPLAY_NAME%: Nombre del responsable
+    - %BLOCKED_APP_NAME%: Nombre de la aplicación bloqueada
+    - %LINK%: Enlace a la sección Sitios y apps de la aplicación
 -->
 <html lang="es" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
@@ -18,7 +18,7 @@
   <meta name="format-detection" content="telephone=no,address=no,email=no,date=no,url=no" />
   <meta name="color-scheme" content="light" />
   <meta name="supported-color-schemes" content="light" />
-  <title>Estás por alcanzar el límite de tiempo en %LIMITED_APP_NAME%</title>
+  <title>Recordá que bloqueaste %BLOCKED_APP_NAME% para tu bienestar</title>
   <!--[if mso]>
   <noscript>
     <xml>
@@ -114,7 +114,7 @@
 
   <!-- Preheader oculto para vista previa en bandejas de entrada -->
   <div style="display: none; max-height: 0; overflow: hidden; mso-hide: all; font-size: 1px; line-height: 1px; color: #F8F9FA; opacity: 0;">
-    Queríamos avisarte que estás por alcanzar el límite de tiempo que estableciste para usar %LIMITED_APP_NAME%.&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;
+    Queríamos recordarte que intentaste abrir %BLOCKED_APP_NAME% desde tu celular.&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;
   </div>
 
   <!-- Contenedor exterior -->
@@ -165,14 +165,14 @@
                   </td>
                 </tr>
 
-                <!-- Aviso de límite de tiempo -->
+                <!-- Recordatorio de autoprotección -->
                 <tr>
                   <td style="padding-bottom: 24px;">
                     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: separate; border-spacing: 0;">
                       <tr>
                         <td bgcolor="#F2F7FF" style="padding: 18px 20px; background-color: #F2F7FF; border: 1px solid #CCE0FF; border-radius: 14px;">
                           <p style="margin: 0; font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 15px; font-weight: 400; line-height: 1.65; color: #1C1C1E;">
-                            Queríamos avisarte que estás por alcanzar el límite de tiempo que estableciste para usar <strong style="color: #1C1C1E; font-weight: 700;">%LIMITED_APP_NAME%</strong>.
+                            Queríamos recordarte que intentaste abrir <strong style="color: #1C1C1E; font-weight: 700;">%BLOCKED_APP_NAME%</strong> desde tu celular.
                           </p>
                         </td>
                       </tr>
@@ -180,29 +180,20 @@
                   </td>
                 </tr>
 
-                <!-- Sugerencia de pausa -->
+                <!-- Contexto de bienestar digital -->
                 <tr>
-                  <td style="padding-bottom: 16px;">
+                  <td style="padding-bottom: 18px;">
                     <p style="margin: 0; font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 15px; font-weight: 400; line-height: 1.65; color: #495057;">
-                      Este podría ser un buen momento para hacer una pausa y volver a las pantallas mañana.
+                      Tené en cuenta que la habías agregado a tu lista de bloqueos como parte de tu autoprotección y bienestar digital.
                     </p>
                   </td>
                 </tr>
 
-                <!-- Cuestionario lúdico -->
-                <tr>
-                  <td style="padding-bottom: 16px;">
-                    <p style="margin: 0; font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 15px; font-weight: 400; line-height: 1.65; color: #495057;">
-                      Recordá que contamos con un cuestionario lúdico que puede ser útil para incorporar hábitos de navegación saludables.
-                    </p>
-                  </td>
-                </tr>
-
-                <!-- Aclaración sobre cambios en límites -->
+                <!-- Acceso a Sitios y apps -->
                 <tr>
                   <td style="padding-bottom: 28px;">
                     <p style="margin: 0; font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 15px; font-weight: 400; line-height: 1.65; color: #495057;">
-                      Tené en cuenta que solamente la persona responsable vinculada a tu cuenta puede realizar cambios en los límites de tiempo para las aplicaciones.
+                      Si necesitás revisar tu lista personalizada, podés hacerlo cuando quieras desde la sección “Sitios y apps”.
                     </p>
                   </td>
                 </tr>
@@ -211,16 +202,16 @@
                 <tr>
                   <td align="center" style="padding-bottom: 4px; text-align: center;">
                     <!--[if mso]>
-                    <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="%LINK%" style="height:48px;v-text-anchor:middle;width:195px;" arcsize="25%" stroke="f" fillcolor="#007AFF">
+                    <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="%LINK%" style="height:48px;v-text-anchor:middle;width:170px;" arcsize="25%" stroke="f" fillcolor="#007AFF">
                       <w:anchorlock/>
-                      <center style="color:#FFFFFF;font-family:Arial,sans-serif;font-size:15px;font-weight:bold;">Ver mi actividad</center>
+                      <center style="color:#FFFFFF;font-family:Arial,sans-serif;font-size:15px;font-weight:bold;">Ver mi lista</center>
                     </v:roundrect>
                     <![endif]-->
                     <!--[if !mso]><!-->
                     <table role="presentation" border="0" cellpadding="0" cellspacing="0" align="center" class="cta-table" style="margin: 0 auto; border-collapse: separate; border-spacing: 0;">
                       <tr>
                         <td align="center" bgcolor="#007AFF" style="background-color: #007AFF; border-radius: 12px; box-shadow: 0 4px 12px rgba(0, 122, 255, 0.25);">
-                          <a href="%LINK%" target="_blank" class="cta-btn" style="display: inline-block; padding: 14px 28px; font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 15px; font-weight: 700; line-height: 1.2; color: #FFFFFF; text-decoration: none; background-color: #007AFF; border: 1px solid #007AFF; border-radius: 12px;">Ver mi actividad</a>
+                          <a href="%LINK%" target="_blank" class="cta-btn" style="display: inline-block; padding: 14px 28px; font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 15px; font-weight: 700; line-height: 1.2; color: #FFFFFF; text-decoration: none; background-color: #007AFF; border: 1px solid #007AFF; border-radius: 12px;">Ver mi lista</a>
                         </td>
                       </tr>
                     </table>

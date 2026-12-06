@@ -12,6 +12,7 @@ import { mockDb, MockDevice } from '../../config/mock-database.js';
 import { AppError } from '../../middlewares/error.middleware.js';
 import { getDeviceLinkedEmail } from '../../templates/emails/index.js';
 import { emailService } from '../email.service.js';
+import { notificationService } from '../notification.service.js';
 import {
   generateRandomPairingCode,
   mapGender,
@@ -276,11 +277,14 @@ export async function confirmPairing(input: ConfirmPairingInput) {
     pairing.deviceId = device.id;
 
     const mockUser = mockDb.users.find((u) => u.id === pairing.userId);
+    const linkedName = device.childName || device.deviceName;
+
+    notificationService.sendDeviceLinkedAlert(pairing.userId, linkedName).catch(() => {});
 
     if (mockUser?.email) {
       const tpl = getDeviceLinkedEmail({
         displayName: mockUser.fullName,
-        protectedName: device.childName || device.deviceName,
+        protectedName: linkedName,
         link: 'baprotege://activity',
       });
       await emailService
@@ -425,13 +429,16 @@ export async function confirmPairing(input: ConfirmPairingInput) {
   });
 
   if (!alreadyPaired) {
+    const linkedName = device.childName || device.deviceName;
+    notificationService.sendDeviceLinkedAlert(pairing.userId, linkedName).catch(() => {});
+
     prisma.user
       .findUnique({ where: { id: pairing.userId } })
       .then((user) => {
         if (user?.email) {
           const tpl = getDeviceLinkedEmail({
             displayName: user.fullName,
-            protectedName: device.childName || device.deviceName,
+            protectedName: linkedName,
             link: 'baprotege://activity',
           });
           emailService.sendEmail(user.email, tpl.subject, tpl.text, tpl.html).catch(() => {});

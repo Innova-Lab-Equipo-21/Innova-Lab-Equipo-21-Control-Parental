@@ -27,13 +27,22 @@
         "screen": "activity"
       }
     },
+    "protected_time_limit_reached": {
+      "title": "{{protectedName}} alcanzó el límite en {{appName}}",
+      "body": "Se cumplió el tiempo diario configurado para esta app. Podés revisar el uso en “Actividad”.",
+      "cta": "Ver actividad",
+      "data": {
+        "type": "protected_time_limit_reached",
+        "screen": "activity"
+      }
+    },
     "permission_disabled": {
       "title": "Revisá la configuración de {{protectedName}}",
-      "body": "Se desactivó un permiso en su dispositivo. Ingresá a la app para volver a activarlo.",
+      "body": "Se desactivó {{permissionLabel}} en su dispositivo. Ingresá a la app para volver a activarlo.",
       "cta": "Ver detalles",
       "data": {
         "type": "permission_disabled",
-        "screen": "settings"
+        "screen": "devices"
       }
     },
     "uninstall_attempt": {
@@ -45,12 +54,57 @@
         "screen": "activity"
       }
     },
+    "anti_uninstall_otp_requested": {
+      "title": "Solicitud para desactivar la protección",
+      "body": "Se pidió un código para desactivar la antidesinstalación en el celular de {{protectedName}}. Revisá tu correo si querés autorizarlo.",
+      "cta": "Ver actividad",
+      "data": {
+        "type": "anti_uninstall_otp_requested",
+        "screen": "activity"
+      }
+    },
+    "security_bypass_attempt": {
+      "title": "Revisá la protección de {{protectedName}}",
+      "body": "Detectamos un cambio que puede afectar el bloqueo en su dispositivo. Ingresá a la app para verificar su estado.",
+      "cta": "Ver actividad",
+      "data": {
+        "type": "security_bypass_attempt",
+        "screen": "activity"
+      }
+    },
+    "device_linked": {
+      "title": "Dispositivo de {{protectedName}} vinculado",
+      "body": "La vinculación se completó con éxito. Ya podés acompañar su navegación y gestionar los bloqueos desde la app.",
+      "cta": "Ver dispositivos",
+      "data": {
+        "type": "device_linked",
+        "screen": "devices"
+      }
+    },
+    "adult_added_block": {
+      "title": "{{protectedName}} sumó un bloqueo",
+      "body": "Agregó {{itemName}} a su lista de bloqueos para cuidarse. Podés verlo en “Sitios y apps”.",
+      "cta": "Ver lista",
+      "data": {
+        "type": "adult_added_block",
+        "screen": "sites_and_apps"
+      }
+    },
     "self_protection_blocked_site": {
       "title": "Intentaste entrar a un sitio bloqueado",
       "body": "Recordá que habías restringido ese sitio. Podés modificar tu lista personalizada de bloqueos cuando quieras.",
       "cta": "Ver lista",
       "data": {
         "type": "self_protection_blocked_site",
+        "screen": "sites_and_apps"
+      }
+    },
+    "self_protection_blocked_app": {
+      "title": "Intentaste abrir {{appName}}",
+      "body": "Recordá que habías bloqueado esta app para cuidarte. Podés revisar tu lista personalizada desde la app.",
+      "cta": "Ver lista",
+      "data": {
+        "type": "self_protection_blocked_app",
         "screen": "sites_and_apps"
       }
     },
@@ -61,26 +115,6 @@
       "data": {
         "type": "self_protection_time_limit",
         "screen": "limits"
-      }
-    }
-  },
-  "protegido_mayor": {
-    "self_care_blocked_site": {
-      "title": "Recordá tu autocuidado",
-      "body": "Habías bloqueado {{siteName}} para cuidarte. Si necesitás modificar la lista de bloqueos, podés pedírselo a la persona responsable.",
-      "cta": "Ver lista",
-      "data": {
-        "type": "self_care_blocked_site",
-        "screen": "blocked_sites"
-      }
-    },
-    "self_care_time_limit": {
-      "title": "Casi superás el tiempo en {{appName}}",
-      "body": "¿Y si aprovechás para desconectarte? Recordá que los cambios en los tiempos de uso de las apps los realiza la persona responsable.",
-      "cta": "Ver mi actividad",
-      "data": {
-        "type": "self_care_time_limit",
-        "screen": "activity"
       }
     }
   }

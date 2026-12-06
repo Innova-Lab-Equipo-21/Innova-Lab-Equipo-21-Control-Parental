@@ -202,19 +202,6 @@ export const PairingScreen: React.FC<PairingScreenProps> = ({
 
       await protectionService.setUserMode(pairedMode).catch(() => {});
 
-      // Registrar token FCM del dispositivo para notificaciones push
-      try {
-        // @ts-ignore
-        const messagingModule: any = await import('@react-native-firebase/messaging');
-        const messaging = messagingModule.default || messagingModule;
-        const fcmToken = await messaging().getToken();
-        if (fcmToken) {
-          await apiService.registerFcmToken(fcmToken);
-        }
-      } catch {
-        // FCM no disponible en este entorno; continuar normalmente
-      }
-
       const successMessage =
         'Ya sos parte de mi aplicación y te voy a estar acompañando.';
 

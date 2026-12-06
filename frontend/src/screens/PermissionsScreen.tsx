@@ -1032,7 +1032,7 @@ export const PermissionsScreen: React.FC<PermissionsScreenProps> = ({
           onPress={handleOpenAlwaysOnVpnSettings}
           activeOpacity={0.8}
         >
-          <Text style={styles.alwaysOnButtonText}>Configurar VPN siempre activa</Text>
+          <Text style={styles.alwaysOnButtonText}>Configurar</Text>
         </TouchableOpacity>
       </View>
     );

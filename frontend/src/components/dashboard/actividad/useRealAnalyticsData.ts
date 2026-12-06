@@ -104,32 +104,23 @@ export function useRealAnalyticsData({
     setLoading(true);
     const todayKey = getLocalDateKey();
     try {
-      // 0. Resolver el dispositivo real propio del Responsable en PostgreSQL (si existe)
+      // 0. Resolver el dispositivo propio del Responsable
       const selfDevice = await apiService.getSelfDevice().catch(() => null);
-      const selfRealUuid =
-        selfDevice?.deviceUuid && selfDevice.deviceUuid !== 'self'
-          ? selfDevice.deviceUuid
-          : null;
       const selfRealIds = new Set(
         [selfDevice?.deviceId, selfDevice?.deviceUuid].filter((id): id is string =>
           Boolean(id)
         )
       );
 
-      // Drenar bloqueos/seguridad nativos y enviar heartbeat real del dispositivo propio
-      if (selfRealUuid) {
-        await Promise.all([
-          protectionService.flushNativeBlockEventsToTelemetry(selfRealUuid).catch(() => 0),
-          protectionService.flushNativeSecurityEventsToTelemetry(selfRealUuid).catch(() => 0),
-          protectionService.sendRealDeviceHeartbeat(selfRealUuid).catch(() => false),
-        ]);
-      }
+      // Drenar bloqueos nativos del dispositivo propio del Responsable (Autoprotección)
+      await protectionService.flushSelfNativeBlockEventsToTelemetry().catch(() => 0);
 
-      const [customRes, overview] = await Promise.all([
+      const [customRes, overview, localCachedBlocked] = await Promise.all([
         customSites.length === 0 || customApps.length === 0
           ? apiService.getCustomBlocklist().catch(() => null)
           : Promise.resolve(null),
         apiService.getActivityOverview(todayKey).catch(() => null),
+        apiService.getBlockedEvents().catch(() => []),
       ]);
 
       // Alertas de seguridad reales desde PostgreSQL (fuente única de verdad)
@@ -149,10 +140,8 @@ export function useRealAnalyticsData({
         setLocalApps(customRes.data.apps);
       }
 
-      // 1. Eventos de bloqueo reales desde PostgreSQL (mapeando dispositivo propio a 'self')
-      const normalizedBlocked: BlockedAttemptRecord[] = Array.isArray(
-        overview?.blockedEvents
-      )
+      // 1. Eventos de bloqueo reales desde PostgreSQL + autoprotección local ('self')
+      const remoteBlocked: BlockedAttemptRecord[] = Array.isArray(overview?.blockedEvents)
         ? overview.blockedEvents.map((ev) => {
             const isSelf = selfRealIds.has(ev.deviceId);
             return {
@@ -167,6 +156,16 @@ export function useRealAnalyticsData({
             };
           })
         : [];
+      const remoteIds = new Set(remoteBlocked.map((ev) => ev.id));
+      const localSelfBlocked: BlockedAttemptRecord[] = (
+        Array.isArray(localCachedBlocked) ? localCachedBlocked : []
+      ).filter((ev) => ev.deviceId === 'self' && !remoteIds.has(ev.id));
+      const normalizedBlocked: BlockedAttemptRecord[] = [
+        ...localSelfBlocked,
+        ...remoteBlocked,
+      ].sort(
+        (a, b) => new Date(b.blockedAt).getTime() - new Date(a.blockedAt).getTime()
+      );
       setPersistedEvents(normalizedBlocked);
 
       // 2. Snapshots de uso de apps desde PostgreSQL + lectura nativa real del Responsable
@@ -197,11 +196,9 @@ export function useRealAnalyticsData({
               dailyLimitMinutes: item.dailyLimitMinutes ?? null,
               isBlocked: item.isBlocked,
             }));
-            if (selfRealUuid) {
-              apiService
-                .syncAppUsageSnapshot(selfRealUuid, selfUsage, todayKey)
-                .catch(() => {});
-            }
+            apiService
+              .syncSelfAppUsageSnapshot(selfUsage, todayKey)
+              .catch(() => {});
           }
         } catch {
           // Módulo nativo no disponible fuera de Android

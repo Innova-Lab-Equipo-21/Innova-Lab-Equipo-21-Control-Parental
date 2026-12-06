@@ -12,7 +12,7 @@ import { env } from '../../config/environment.js';
 import { auth } from '../../config/firebase.js';
 import { mockDb } from '../../config/mock-database.js';
 import { AppError } from '../../middlewares/error.middleware.js';
-import { getPasswordResetEmail } from '../../templates/emails/index.js';
+import { getAccountDeletedEmail, getPasswordResetEmail } from '../../templates/emails/index.js';
 import { emailService } from '../email.service.js';
 import { formatArgentineE164Phone, parseBirthDate } from './auth.helpers.js';
 import { AuthTokenFetcher, UpdateProfileInput } from './types.js';
@@ -196,11 +196,23 @@ export async function updateUserProfile(
 export async function deleteUserAccount(userId: string) {
   if (env.USE_MOCK_DATA) {
     const idx = mockDb.users.findIndex((u) => u.id === userId);
+    const deletedUser = idx !== -1 ? mockDb.users[idx] : null;
     if (idx !== -1) {
       mockDb.users.splice(idx, 1);
     }
+    if (deletedUser?.email) {
+      const tpl = getAccountDeletedEmail({
+        displayName: deletedUser.fullName || 'Responsable',
+      });
+      emailService.sendEmail(deletedUser.email, tpl.subject, tpl.text, tpl.html).catch(() => {});
+    }
     return { success: true, message: 'Cuenta eliminada exitosamente' };
   }
+
+  const existingUser = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { email: true, fullName: true },
+  });
 
   if (auth) {
     try {
@@ -242,6 +254,13 @@ export async function deleteUserAccount(userId: string) {
     await tx.auditLog.deleteMany({ where: { userId } });
     await tx.user.delete({ where: { id: userId } });
   });
+
+  if (existingUser?.email) {
+    const tpl = getAccountDeletedEmail({
+      displayName: existingUser.fullName || 'Responsable',
+    });
+    emailService.sendEmail(existingUser.email, tpl.subject, tpl.text, tpl.html).catch(() => {});
+  }
 
   return { success: true, message: 'Cuenta y datos asociados eliminados definitivamente' };
 }

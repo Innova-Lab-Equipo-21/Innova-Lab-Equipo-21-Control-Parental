@@ -10,6 +10,8 @@ import { prisma } from '../../config/database.js';
 import { env } from '../../config/environment.js';
 import { mockDb, MockDevice } from '../../config/mock-database.js';
 import { AppError } from '../../middlewares/error.middleware.js';
+import { getDeviceUnlinkedEmail } from '../../templates/emails/index.js';
+import { emailService } from '../email.service.js';
 import {
   generateRandomPairingCode,
   mapGender,
@@ -425,7 +427,19 @@ export async function deleteDevice(userId: string, deviceId: string) {
     if (idx === -1) {
       throw new AppError('Dispositivo no encontrado', 404);
     }
-    mockDb.devices[idx].isActive = false;
+    const target = mockDb.devices[idx];
+    target.isActive = false;
+
+    const responsable = mockDb.users.find((u) => u.id === userId);
+    if (responsable?.email) {
+      const tpl = getDeviceUnlinkedEmail({
+        displayName: responsable.fullName || 'Responsable',
+        protectedName: target.childName || target.deviceName,
+        link: 'baprotege://dispositivos',
+      });
+      emailService.sendEmail(responsable.email, tpl.subject, tpl.text, tpl.html).catch(() => {});
+    }
+
     return { success: true, message: 'El dispositivo fue desvinculado exitosamente.' };
   }
 
@@ -434,6 +448,14 @@ export async function deleteDevice(userId: string, deviceId: string) {
       userId,
       isActive: true,
       OR: [{ id: deviceId }, { deviceUuid: deviceId }],
+    },
+    include: {
+      user: {
+        select: {
+          email: true,
+          fullName: true,
+        },
+      },
     },
   });
 
@@ -464,6 +486,15 @@ export async function deleteDevice(userId: string, deviceId: string) {
       },
     });
   });
+
+  if (existing.user?.email) {
+    const tpl = getDeviceUnlinkedEmail({
+      displayName: existing.user.fullName || 'Responsable',
+      protectedName: existing.childName || existing.deviceName,
+      link: 'baprotege://dispositivos',
+    });
+    emailService.sendEmail(existing.user.email, tpl.subject, tpl.text, tpl.html).catch(() => {});
+  }
 
   return {
     success: true,

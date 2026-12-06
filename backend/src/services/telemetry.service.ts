@@ -8,18 +8,25 @@
 
 import { HeartbeatPayload } from '../types/index.js';
 import { formatDateKey } from './activity-storage.service.js';
-import { recordBlockedEvent, recordSecurityEvent } from './telemetry/events.service.js';
+import {
+  recordBlockedEvent,
+  recordSecurityEvent,
+  recordSelfBlockedEvent,
+} from './telemetry/events.service.js';
 import { processHeartbeat } from './telemetry/heartbeat.service.js';
 import {
   getDevicePasatiempos,
   recordAppUsageSnapshot,
   recordPasatiempoProgress,
+  recordSelfAppUsageSnapshot,
 } from './telemetry/pasatiempoAndUsage.service.js';
 import type {
   RecordAppUsageInput,
   RecordBlockedEventInput,
   RecordPasatiempoInput,
   RecordSecurityEventInput,
+  RecordSelfAppUsageInput,
+  RecordSelfBlockedEventInput,
 } from './telemetry/types.js';
 
 export type {
@@ -27,6 +34,8 @@ export type {
   RecordBlockedEventInput,
   RecordPasatiempoInput,
   RecordSecurityEventInput,
+  RecordSelfAppUsageInput,
+  RecordSelfBlockedEventInput,
 };
 
 export class TelemetryService {
@@ -36,6 +45,10 @@ export class TelemetryService {
 
   public recordBlockedEvent(input: RecordBlockedEventInput) {
     return recordBlockedEvent(input);
+  }
+
+  public recordSelfBlockedEvent(input: RecordSelfBlockedEventInput) {
+    return recordSelfBlockedEvent(input);
   }
 
   public recordSecurityEvent(input: RecordSecurityEventInput) {
@@ -52,6 +65,10 @@ export class TelemetryService {
 
   public recordAppUsageSnapshot(input: RecordAppUsageInput) {
     return recordAppUsageSnapshot(input);
+  }
+
+  public recordSelfAppUsageSnapshot(input: RecordSelfAppUsageInput) {
+    return recordSelfAppUsageSnapshot(input);
   }
 }
 

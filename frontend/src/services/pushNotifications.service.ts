@@ -10,6 +10,25 @@
 import { apiService } from './api.service';
 import { protectionService } from './protection.service';
 
+export type PushTargetTab = 'actividad' | 'dispositivos' | 'sitios';
+
+export function mapPushScreenToDashboardTab(screen?: string | null): PushTargetTab {
+  switch (String(screen || '').trim().toLowerCase()) {
+    case 'devices':
+    case 'settings':
+    case 'dispositivos':
+      return 'dispositivos';
+    case 'sites_and_apps':
+    case 'limits':
+    case 'sitios':
+      return 'sitios';
+    case 'activity':
+    case 'actividad':
+    default:
+      return 'actividad';
+  }
+}
+
 async function getMessagingInstance(): Promise<any | null> {
   try {
     // @ts-ignore
@@ -23,7 +42,7 @@ async function getMessagingInstance(): Promise<any | null> {
 
 /**
  * Obtiene el token FCM actual del dispositivo y lo registra en el backend
- * para el usuario autenticado (requiere JWT válido).
+ * únicamente para el Responsable autenticado (requiere JWT válido).
  */
 export async function syncFcmTokenWithBackend(): Promise<string | null> {
   try {
@@ -68,10 +87,18 @@ export function registerBackgroundPushHandler(): void {
 }
 
 /**
- * Suscribe listeners de primer plano (`onMessage`) y rotación de token (`onTokenRefresh`).
- * Retorna una función cleanup para desuscribirse al desmontar.
+ * Suscribe listeners de primer plano (`onMessage`), apertura al tocar la notificación
+ * (`onNotificationOpenedApp` / `getInitialNotification`) y rotación de token (`onTokenRefresh`).
+ * Solo se activa para la sesión autenticada del Responsable (nunca en dispositivos protegidos).
  */
-export function subscribeToPushNotifications(isAuthenticated: boolean): () => void {
+export function subscribeToPushNotifications(
+  isResponsibleAuthenticated: boolean,
+  onNotificationTap?: (tab: PushTargetTab) => void
+): () => void {
+  if (!isResponsibleAuthenticated) {
+    return () => {};
+  }
+
   let active = true;
   const unsubscribers: Array<() => void> = [];
 
@@ -100,7 +127,28 @@ export function subscribeToPushNotifications(isAuthenticated: boolean): () => vo
         }
       }
 
-      if (isAuthenticated && typeof messagingInstance.onTokenRefresh === 'function') {
+      if (onNotificationTap && typeof messagingInstance.onNotificationOpenedApp === 'function') {
+        const unsubOpened = messagingInstance.onNotificationOpenedApp((remoteMessage: any) => {
+          const targetTab = mapPushScreenToDashboardTab(remoteMessage?.data?.screen);
+          onNotificationTap(targetTab);
+        });
+        if (typeof unsubOpened === 'function') {
+          unsubscribers.push(unsubOpened);
+        }
+      }
+
+      if (onNotificationTap && typeof messagingInstance.getInitialNotification === 'function') {
+        messagingInstance
+          .getInitialNotification()
+          .then((remoteMessage: any) => {
+            if (!active || !remoteMessage) return;
+            const targetTab = mapPushScreenToDashboardTab(remoteMessage?.data?.screen);
+            onNotificationTap(targetTab);
+          })
+          .catch(() => {});
+      }
+
+      if (typeof messagingInstance.onTokenRefresh === 'function') {
         const unsubRefresh = messagingInstance.onTokenRefresh(async (newToken: string) => {
           if (newToken) {
             await apiService.registerFcmToken(newToken);

@@ -79,6 +79,7 @@ interface ParentDashboardScreenProps {
   initialAction?: ResponsibleInitialAction;
   initialShowPermissionsModal?: boolean;
   initialTab?: DashboardTab;
+  requestedTab?: { tab: DashboardTab; nonce: number } | null;
 }
 
 export const ParentDashboardScreen: React.FC<ParentDashboardScreenProps> = ({
@@ -90,6 +91,7 @@ export const ParentDashboardScreen: React.FC<ParentDashboardScreenProps> = ({
   initialAction,
   initialShowPermissionsModal,
   initialTab,
+  requestedTab,
 }) => {
   const [isLoggedIn, setIsLoggedIn] = useState(!!initialToken);
   const [currentUser, setCurrentUser] = useState<any>(initialUser || null);
@@ -116,7 +118,7 @@ export const ParentDashboardScreen: React.FC<ParentDashboardScreenProps> = ({
 
   // Pestaña Activa de la Navbar ('sitios' si eligió "Configurar este dispositivo", sino 'inicio')
   const [activeTab, setActiveTab] = useState<DashboardTab>(
-    initialAction === 'SELF_CONTROL' ? 'sitios' : 'inicio'
+    requestedTab?.tab || initialTab || (initialAction === 'SELF_CONTROL' ? 'sitios' : 'inicio')
   );
   const [redirectHomeOnSelfControl, setRedirectHomeOnSelfControl] = useState<boolean>(
     initialAction === 'SELF_CONTROL'
@@ -140,10 +142,24 @@ export const ParentDashboardScreen: React.FC<ParentDashboardScreenProps> = ({
       ) {
         return 'actividad';
       }
-      if (clean === 'dispositivos' || clean === 'devices') {
+      if (
+        clean === 'dispositivos' ||
+        clean === 'devices' ||
+        clean === 'settings' ||
+        clean === 'configuracion'
+      ) {
         return 'dispositivos';
       }
-      if (clean === 'sitios' || clean === 'apps' || clean === 'bloqueos' || clean === 'sites') {
+      if (
+        clean === 'sitios' ||
+        clean === 'apps' ||
+        clean === 'bloqueos' ||
+        clean === 'sites' ||
+        clean === 'sites-and-apps' ||
+        clean === 'sites_and_apps' ||
+        clean === 'limits' ||
+        clean === 'limites'
+      ) {
         return 'sitios';
       }
       if (clean === 'cuenta' || clean === 'perfil' || clean === 'ayuda' || clean === 'account') {
@@ -156,12 +172,18 @@ export const ParentDashboardScreen: React.FC<ParentDashboardScreenProps> = ({
     return null;
   };
 
-  // Reaccionar a cambios en initialTab
+  // Reaccionar a cambios en initialTab o navegación disparada por notificaciones push
   useEffect(() => {
     if (initialTab) {
       setActiveTab(initialTab);
     }
   }, [initialTab]);
+
+  useEffect(() => {
+    if (requestedTab?.tab) {
+      setActiveTab(requestedTab.tab);
+    }
+  }, [requestedTab]);
 
   // Manejador de Deep Linking para redirigir a la pestaña correspondiente al hacer clic en enlaces de email
   useEffect(() => {

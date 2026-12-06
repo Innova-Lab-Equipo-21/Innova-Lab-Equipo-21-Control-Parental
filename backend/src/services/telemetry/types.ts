@@ -31,8 +31,21 @@ export interface RecordAppUsageInput {
   apps: UpsertAppUsageItemInput[];
 }
 
+export interface RecordSelfAppUsageInput {
+  userId: string;
+  dateKey?: string;
+  apps: UpsertAppUsageItemInput[];
+}
+
 export interface RecordBlockedEventInput {
   deviceUuid: string;
+  attemptedDomain: string;
+  sourceListType?: string;
+  itemType?: string;
+}
+
+export interface RecordSelfBlockedEventInput {
+  userId: string;
   attemptedDomain: string;
   sourceListType?: string;
   itemType?: string;
