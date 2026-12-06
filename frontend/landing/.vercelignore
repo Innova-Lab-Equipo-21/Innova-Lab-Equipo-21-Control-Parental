@@ -1,0 +1,5 @@
+assets/apk/
+*.apk
+README.md
+firebase.json
+_redirects
