@@ -11,6 +11,8 @@ import {
   SafeAreaView,
   ScrollView,
   View,
+  Text,
+  TouchableOpacity,
   AppState,
   Platform,
   PermissionsAndroid,
@@ -18,7 +20,7 @@ import {
 } from 'react-native';
 import { styles } from './PermissionsScreen.styles';
 import { FeedbackModal } from '../components/FeedbackModal';
-import { protectionService } from '../services/protection.service';
+import { protectionService, VpnAlwaysOnStatus } from '../services/protection.service';
 import { apiService } from '../services/api.service';
 import {
   canToggleDevicePermission,
@@ -160,15 +162,31 @@ export const PermissionsScreen: React.FC<PermissionsScreenProps> = ({
     usageStats: false,
   });
 
+  const [vpnAlwaysOnStatus, setVpnAlwaysOnStatus] = useState<VpnAlwaysOnStatus | null>(null);
+
   const isRequestingVpnRef = useRef<boolean>(false);
   const isRequestingAccessibilityRef = useRef<boolean>(false);
   const isRequestingNotificationsRef = useRef<boolean>(false);
   const isRequestingBatteryRef = useRef<boolean>(false);
   const isRequestingLocationRef = useRef<boolean>(false);
   const isRequestingUsageStatsRef = useRef<boolean>(false);
+  const openingAlwaysOnSettingsRef = useRef<boolean>(false);
   const appStateRef = useRef(AppState.currentState);
   const permissionsRef = useRef<PermissionItemState>(permissions);
   const pendingDisableConfirmationRef = useRef<keyof PermissionItemState | null>(null);
+
+  const refreshVpnAlwaysOnStatus = async (): Promise<VpnAlwaysOnStatus | null> => {
+    if (Platform.OS !== 'android') {
+      return null;
+    }
+    try {
+      const status = await protectionService.getVpnAlwaysOnStatus();
+      setVpnAlwaysOnStatus(status);
+      return status;
+    } catch {
+      return null;
+    }
+  };
 
   useEffect(() => {
     permissionsRef.current = permissions;
@@ -203,6 +221,7 @@ export const PermissionsScreen: React.FC<PermissionsScreenProps> = ({
       setPermissions(initial);
       syncProtectedHeartbeatIfNeeded();
     });
+    refreshVpnAlwaysOnStatus();
     saveNavigationState({ activeScreen: 'PERMISSIONS' }).catch(() => {});
   }, [userId]);
 
@@ -313,6 +332,37 @@ export const PermissionsScreen: React.FC<PermissionsScreenProps> = ({
           if (deactivatedKey) {
             showFeedback(DEACTIVATION_CONFIRMATION_MODALS[deactivatedKey]);
           }
+
+          const latestAlwaysOn = await refreshVpnAlwaysOnStatus();
+          const cameFromAlwaysOnSettings = openingAlwaysOnSettingsRef.current;
+          openingAlwaysOnSettingsRef.current = false;
+
+          if (!deactivatedKey && latestAlwaysOn) {
+            if (latestAlwaysOn.isLockdownEnabled) {
+              showFeedback({
+                title: 'Desactivá "Bloquear conexiones sin VPN"',
+                message:
+                  'Detectamos que quedó activado "Bloquear conexiones sin VPN". Esa opción puede interrumpir las alertas y la sincronización de BA Protege+. Dejá activada únicamente "VPN siempre activa".',
+                mood: 'nervioso',
+                buttonText: 'Configurar',
+                secondaryButtonText: 'Cancelar',
+                onConfirm: () => {
+                  setFeedbackModal((prevModal) => ({ ...prevModal, visible: false }));
+                  handleOpenAlwaysOnVpnSettings();
+                },
+                onSecondaryPress: () => {
+                  setFeedbackModal((prevModal) => ({ ...prevModal, visible: false }));
+                },
+              });
+            } else if (cameFromAlwaysOnSettings && latestAlwaysOn.isAlwaysOn) {
+              showFeedback({
+                title: '¡VPN siempre activa habilitada!',
+                message:
+                  'Excelente. Android mantendrá activo el filtro de BA Protege+ de forma continua, incluso después de reiniciar el celular.',
+                mood: 'feliz',
+              });
+            }
+          }
         } catch {
           // Mantener estado actual si falla la verificación nativa
         }
@@ -347,6 +397,15 @@ export const PermissionsScreen: React.FC<PermissionsScreenProps> = ({
     }
   };
 
+  const handleOpenAlwaysOnVpnSettings = async () => {
+    openingAlwaysOnSettingsRef.current = true;
+    try {
+      await protectionService.openVpnSettings();
+    } catch {
+      openingAlwaysOnSettingsRef.current = false;
+    }
+  };
+
   const handleRequestVpn = async () => {
     if (isRequestingVpnRef.current) {
       return;
@@ -363,12 +422,31 @@ export const PermissionsScreen: React.FC<PermissionsScreenProps> = ({
         .catch(() => false);
       if (started) {
         updatePermission('vpn', true);
-        showFeedback({
-          title: '¡Filtro activado con éxito!',
-          message:
-            'Ya está funcionando en tu celular la protección contra sitios y apps de juegos y apuestas ilegales. Tus datos siguen seguros y privados.',
-          mood: 'feliz',
-        });
+        const alwaysOnStatus = await refreshVpnAlwaysOnStatus();
+        if (Platform.OS === 'android' && !alwaysOnStatus?.isAlwaysOn) {
+          showFeedback({
+            title: '¡Filtro activado con éxito!',
+            message:
+              'Ya está funcionando la protección en tu celular. Para que nunca se desconecte, podés abrir Ajustes de VPN, tocar el ícono de engranaje junto a BA Protege+ y activar únicamente "VPN siempre activa" (sin marcar "Bloquear conexiones sin VPN").',
+            mood: 'feliz',
+            buttonText: 'Entendido',
+            secondaryButtonText: 'Configurar',
+            onConfirm: () => {
+              setFeedbackModal((prevModal) => ({ ...prevModal, visible: false }));
+            },
+            onSecondaryPress: () => {
+              setFeedbackModal((prevModal) => ({ ...prevModal, visible: false }));
+              handleOpenAlwaysOnVpnSettings();
+            },
+          });
+        } else {
+          showFeedback({
+            title: '¡Filtro activado con éxito!',
+            message:
+              'Ya está funcionando en tu celular la protección contra sitios y apps de juegos y apuestas ilegales. Tus datos siguen seguros y privados.',
+            mood: 'feliz',
+          });
+        }
       } else {
         updatePermission('vpn', false);
         showFeedback({
@@ -908,6 +986,58 @@ export const PermissionsScreen: React.FC<PermissionsScreenProps> = ({
     }));
   }, [actionHandlers]);
 
+  const renderVpnAlwaysOnExtra = () => {
+    if (Platform.OS !== 'android' || !permissions.vpn) {
+      return null;
+    }
+
+    if (vpnAlwaysOnStatus?.isLockdownEnabled) {
+      return (
+        <View style={styles.alwaysOnContainerWarning}>
+          <Text style={styles.alwaysOnTitleWarning}>
+            Atención: "Bloquear conexiones sin VPN" está activado
+          </Text>
+          <Text style={styles.alwaysOnWarningText}>
+            Esa opción puede bloquear el envío de alertas de BA Protege+. Dejá activada solo "VPN siempre activa".
+          </Text>
+          <TouchableOpacity
+            style={styles.alwaysOnWarningButton}
+            onPress={handleOpenAlwaysOnVpnSettings}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.alwaysOnButtonText}>Corregir en Ajustes de VPN</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+
+    if (vpnAlwaysOnStatus?.alwaysOnSupported && vpnAlwaysOnStatus.isAlwaysOn) {
+      return (
+        <View style={styles.alwaysOnContainerSuccess}>
+          <Text style={styles.alwaysOnTitleSuccess}>
+            ✓ VPN siempre activa habilitada en Android
+          </Text>
+        </View>
+      );
+    }
+
+    return (
+      <View style={styles.alwaysOnContainer}>
+        <Text style={styles.alwaysOnTitle}>Recomendado: activar "VPN siempre activa"</Text>
+        <Text style={styles.alwaysOnText}>
+          Tocá el ícono de engranaje junto a BA Protege+ en Ajustes de VPN y activá solo "VPN siempre activa" (no marques "Bloquear conexiones sin VPN").
+        </Text>
+        <TouchableOpacity
+          style={styles.alwaysOnButton}
+          onPress={handleOpenAlwaysOnVpnSettings}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.alwaysOnButtonText}>Configurar VPN siempre activa</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <PermissionsHeader onBack={handleBackToLogin} />
@@ -934,6 +1064,7 @@ export const PermissionsScreen: React.FC<PermissionsScreenProps> = ({
                 onTogglePermission={() => handleTogglePermission(item.key)}
                 onDisablePermission={() => handleDisablePermission(item.key)}
                 onDisabledPress={showProtectedPermissionNotice}
+                extraContent={item.key === 'vpn' ? renderVpnAlwaysOnExtra() : undefined}
               />
             );
           })}

@@ -23,6 +23,7 @@ interface PermissionCardProps {
   onTogglePermission: () => void;
   onDisablePermission: () => void;
   onDisabledPress?: () => void;
+  extraContent?: React.ReactNode;
 }
 
 export const PermissionCard: React.FC<PermissionCardProps> = ({
@@ -35,6 +36,7 @@ export const PermissionCard: React.FC<PermissionCardProps> = ({
   onTogglePermission,
   onDisablePermission,
   onDisabledPress,
+  extraContent,
 }) => {
   const canExpand = !isGranted || canDisablePermissions;
 
@@ -65,6 +67,8 @@ export const PermissionCard: React.FC<PermissionCardProps> = ({
           )}
         </View>
       </TouchableOpacity>
+
+      {extraContent}
 
       {isExpanded && canExpand && (
         <View style={styles.expandedSection}>

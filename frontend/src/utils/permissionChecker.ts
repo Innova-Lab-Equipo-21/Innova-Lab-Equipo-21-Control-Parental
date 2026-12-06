@@ -26,7 +26,7 @@ try {
 try {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const protectionMod = require('../services/protection.service');
-  protectionService = protectionMod.protectionService || protectionMod.vpnServiceBridge;
+  protectionService = protectionMod.protectionService;
   vpnServiceBridge = protectionService;
 } catch (e) {}
 

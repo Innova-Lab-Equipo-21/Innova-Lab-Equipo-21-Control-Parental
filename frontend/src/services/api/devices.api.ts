@@ -15,7 +15,7 @@ async function getNativeDeviceHardwareInfo(): Promise<NativeDeviceInfo | null> {
     // Carga perezosa compatible con Metro (Android) y pruebas unitarias en Node
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const mod = require('../protection.service');
-    const svc = mod?.protectionService || mod?.vpnServiceBridge;
+    const svc = mod?.protectionService;
     if (svc && typeof svc.getDeviceInfo === 'function') {
       return await svc.getDeviceInfo();
     }

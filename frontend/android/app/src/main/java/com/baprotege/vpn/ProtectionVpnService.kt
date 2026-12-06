@@ -13,14 +13,19 @@ package com.baprotege.vpn
 import android.content.Context
 import android.content.Intent
 import android.net.VpnService
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
-import java.io.ByteArrayOutputStream
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.lang.ref.WeakReference
 import java.net.DatagramPacket
 import java.net.DatagramSocket
+import java.net.HttpURLConnection
 import java.net.InetAddress
+import java.net.URL
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -32,10 +37,45 @@ class ProtectionVpnService : VpnService(), Runnable {
         const val ACTION_STOP = "com.baprotege.vpn.STOP"
         const val ACTION_STATUS_CHANGED = "com.baprotege.vpn.STATUS_CHANGED"
         const val EXTRA_IS_RUNNING = "is_running"
+        const val EXTRA_REVOKED = "is_revoked"
+
+        private const val PREFS_NAME = "ba_protege_settings_prefs"
+        private const val KEY_PROTECTION_ENABLED = "protection_should_be_enabled"
+        private const val KEY_RECENT_SECURITY_EVENTS = "key_recent_security_events"
+        private const val KEY_PAIRED_DEVICE_UUID = "key_paired_device_uuid"
+        private const val TELEMETRY_SECURITY_URL =
+            "https://innova-lab-equipo-21-control-parental-ba-protege.up.railway.app/api/telemetry/events/security"
 
         private val isRunning = AtomicBoolean(false)
+        @Volatile
+        private var activeInstanceRef: WeakReference<ProtectionVpnService>? = null
 
         fun isProtectionActive(): Boolean = isRunning.get()
+
+        /**
+         * Consulta en tiempo real (API 29+) si el usuario activó "VPN siempre activa"
+         * y/o "Bloquear conexiones sin VPN" (lockdown) para este servicio.
+         *
+         * @return Triple(alwaysOnDetectionSupported, isAlwaysOn, isLockdownEnabled)
+         */
+        fun getAlwaysOnState(): Triple<Boolean, Boolean, Boolean> {
+            val instance = activeInstanceRef?.get()
+            val running = isRunning.get() && instance != null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val alwaysOn = if (running) {
+                    runCatching { instance!!.isAlwaysOn }.getOrDefault(false)
+                } else {
+                    false
+                }
+                val lockdown = if (running) {
+                    runCatching { instance!!.isLockdownEnabled }.getOrDefault(false)
+                } else {
+                    false
+                }
+                return Triple(true, alwaysOn, lockdown)
+            }
+            return Triple(false, false, false)
+        }
     }
 
     private var vpnInterface: ParcelFileDescriptor? = null
@@ -47,14 +87,16 @@ class ProtectionVpnService : VpnService(), Runnable {
         super.onCreate()
         notificationManager = VpnNotificationManager(this)
         filterEngine = LotbaFilterEngine.getInstance(this)
+        activeInstanceRef = WeakReference(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action ?: ACTION_START
 
         when (action) {
-            ACTION_START -> startProtection()
             ACTION_STOP -> stopProtection()
+            ACTION_START, SERVICE_INTERFACE -> startProtection()
+            else -> startProtection()
         }
 
         return START_STICKY
@@ -62,11 +104,6 @@ class ProtectionVpnService : VpnService(), Runnable {
 
     private fun startProtection() {
         if (isRunning.get()) {
-            return
-        }
-
-        if (VpnService.prepare(this) != null) {
-            cleanupStoppedState()
             return
         }
 
@@ -101,7 +138,8 @@ class ProtectionVpnService : VpnService(), Runnable {
 
             if (vpnInterface != null) {
                 isRunning.set(true)
-                broadcastStatus(true)
+                activeInstanceRef = WeakReference(this)
+                broadcastStatus(active = true, revoked = false)
                 vpnThread = Thread(this, "BAProtegeVpnThread").apply { start() }
             } else {
                 cleanupStoppedState()
@@ -111,7 +149,7 @@ class ProtectionVpnService : VpnService(), Runnable {
         }
     }
 
-    private fun cleanupStoppedState() {
+    private fun cleanupStoppedState(revoked: Boolean = false) {
         isRunning.set(false)
         try {
             vpnThread?.interrupt()
@@ -122,13 +160,13 @@ class ProtectionVpnService : VpnService(), Runnable {
         }
 
         stopForeground(STOP_FOREGROUND_REMOVE)
-        broadcastStatus(false)
+        broadcastStatus(active = false, revoked = revoked)
         stopSelf()
     }
 
     private fun stopProtection() {
         if (!isRunning.get() && vpnInterface == null) return
-        cleanupStoppedState()
+        cleanupStoppedState(revoked = false)
     }
 
     override fun run() {
@@ -414,20 +452,112 @@ private fun computeIpChecksum(buf: ByteArray, offset: Int, length: Int): Int {
         }
     }
 
-    private fun broadcastStatus(active: Boolean) {
+    private fun broadcastStatus(active: Boolean, revoked: Boolean = false) {
         val intent = Intent(ACTION_STATUS_CHANGED).apply {
             putExtra(EXTRA_IS_RUNNING, active)
+            putExtra(EXTRA_REVOKED, revoked)
             setPackage(packageName)
         }
         sendBroadcast(intent)
     }
 
+    private fun queueSecurityEventLocally(eventType: String, description: String) {
+        try {
+            val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val existing = prefs.getString(KEY_RECENT_SECURITY_EVENTS, "[]")
+            val array = JSONArray(existing)
+            val eventObj = JSONObject().apply {
+                put("eventType", eventType)
+                put("description", description)
+                put("timestamp", System.currentTimeMillis())
+            }
+            array.put(eventObj)
+            while (array.length() > 50) {
+                array.remove(0)
+            }
+            prefs.edit().putString(KEY_RECENT_SECURITY_EVENTS, array.toString()).apply()
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pudo encolar evento de seguridad local: ${e.message}")
+        }
+    }
+
+    private fun reportVpnRevokedImmediately() {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val deviceUuid = prefs.getString(KEY_PAIRED_DEVICE_UUID, null)?.trim()
+        val description =
+            "Se revocó o desconectó el filtro VPN de protección en el dispositivo"
+
+        if (deviceUuid.isNullOrEmpty() || deviceUuid == "self" || deviceUuid == "local") {
+            queueSecurityEventLocally("VPN_DISABLED", description)
+            return
+        }
+
+        Thread({
+            var sent = false
+            var conn: HttpURLConnection? = null
+            try {
+                val url = URL(TELEMETRY_SECURITY_URL)
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                }
+
+                val body = JSONObject().apply {
+                    put("deviceUuid", deviceUuid)
+                    put("eventType", "VPN_DISABLED")
+                    put("description", description)
+                    put(
+                        "metadata",
+                        JSONObject().apply {
+                            put("source", "ProtectionVpnService.onRevoke")
+                            put("nativeTimestamp", System.currentTimeMillis())
+                        }
+                    )
+                }.toString()
+
+                conn.outputStream.use { os ->
+                    os.write(body.toByteArray(Charsets.UTF_8))
+                }
+
+                val code = conn.responseCode
+                sent = code in 200..299
+                Log.i(TAG, "Reporte inmediato VPN_DISABLED al backend (HTTP $code)")
+            } catch (e: Exception) {
+                Log.w(TAG, "Falla reportando VPN_DISABLED al backend: ${e.message}")
+            } finally {
+                conn?.disconnect()
+            }
+
+            if (!sent) {
+                queueSecurityEventLocally("VPN_DISABLED", description)
+            }
+        }, "BAProtegeVpnRevokeReporter").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
     override fun onRevoke() {
-        stopProtection()
+        Log.w(TAG, "Conexión VPN revocada por el usuario, el sistema o por otra aplicación VPN")
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val shouldBeEnabled = prefs.getBoolean(KEY_PROTECTION_ENABLED, false)
+        val wasRunning = isRunning.get()
+
+        cleanupStoppedState(revoked = true)
+
+        if (shouldBeEnabled || wasRunning) {
+            reportVpnRevokedImmediately()
+        }
         super.onRevoke()
     }
 
     override fun onDestroy() {
+        if (activeInstanceRef?.get() === this) {
+            activeInstanceRef = null
+        }
         stopProtection()
         super.onDestroy()
     }

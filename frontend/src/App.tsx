@@ -149,6 +149,9 @@ export function App(): React.JSX.Element {
       setResponsibleActionType(session.responsibleActionType);
       setIsDevicePaired(session.isDevicePaired);
       setDeviceUuid(session.deviceUuid);
+      if (session.deviceUuid) {
+        protectionService.setDeviceUuid(session.deviceUuid).catch(() => {});
+      }
 
       // Si todos los permisos están concedidos, no forzar la pantalla de Permisos
       let effectiveScreen = session.activeScreen;
@@ -299,6 +302,7 @@ export function App(): React.JSX.Element {
     const targetMode = pairedMode || currentMode;
     setDeviceUuid(uuid);
     setIsDevicePaired(true);
+    protectionService.setDeviceUuid(uuid).catch(() => {});
     if (pairedMode) {
       setCurrentMode(pairedMode);
     }

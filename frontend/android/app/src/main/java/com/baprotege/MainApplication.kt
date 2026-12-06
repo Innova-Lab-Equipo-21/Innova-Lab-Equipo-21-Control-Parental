@@ -1,8 +1,10 @@
 package com.baprotege
 
 import android.app.Application
+import android.content.Context
 import com.baprotege.bridge.ProtectionPackage
 import com.baprotege.vpn.VpnNotificationManager
+import com.baprotege.vpn.VpnWatchdogWorker
 import com.reactnativegooglesignin.RNGoogleSigninPackage
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
@@ -47,6 +49,14 @@ class MainApplication : Application(), ReactApplication {
         // Garantizar que los canales de notificación (incluido alertas FCM) existan desde el arranque
         try {
             VpnNotificationManager(this).ensureChannelsCreated()
+        } catch (_: Exception) {
+        }
+        // Asegurar programación del watchdog VPN si la protección debe permanecer activa
+        try {
+            val prefs = getSharedPreferences("ba_protege_settings_prefs", Context.MODE_PRIVATE)
+            if (prefs.getBoolean("protection_should_be_enabled", false)) {
+                VpnWatchdogWorker.schedule(this)
+            }
         } catch (_: Exception) {
         }
     }

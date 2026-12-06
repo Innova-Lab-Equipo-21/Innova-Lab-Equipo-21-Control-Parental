@@ -36,6 +36,7 @@ import com.baprotege.accessibility.ProtectionAccessibilityService
 import com.baprotege.vpn.LotbaFilterEngine
 import com.baprotege.vpn.ProtectionVpnService
 import com.baprotege.vpn.VpnNotificationManager
+import com.baprotege.vpn.VpnWatchdogWorker
 import com.facebook.react.bridge.*
 import com.facebook.react.modules.core.DeviceEventManagerModule
 
@@ -385,6 +386,8 @@ class ProtectionModule(private val reactContext: ReactApplicationContext) :
 
     /**
      * Abre la pantalla de Ajustes de VPN del sistema Android.
+     * Otorga una ventana de gracia de 2 minutos para que el responsable pueda
+     * configurar "VPN siempre activa" sin ser bloqueado por el servicio de accesibilidad.
      */
     @ReactMethod
     fun openVpnSettings(promise: Promise) {
@@ -395,6 +398,11 @@ class ProtectionModule(private val reactContext: ReactApplicationContext) :
         }
 
         try {
+            val prefs = reactContext.getSharedPreferences("ba_protege_settings_prefs", Context.MODE_PRIVATE)
+            prefs.edit()
+                .putLong("key_vpn_settings_grace_until", System.currentTimeMillis() + 120_000L)
+                .apply()
+
             val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 Intent(Settings.ACTION_VPN_SETTINGS)
             } else {
@@ -418,6 +426,41 @@ class ProtectionModule(private val reactContext: ReactApplicationContext) :
                     fallbackEx
                 )
             }
+        }
+    }
+
+    /**
+     * Consulta el estado real de "VPN siempre activa" (isAlwaysOn) y
+     * "Bloquear conexiones sin VPN" (isLockdownEnabled) en Android 10+ (API 29+).
+     */
+    @ReactMethod
+    fun getVpnAlwaysOnStatus(promise: Promise) {
+        try {
+            val isPrepared = try {
+                VpnService.prepare(reactContext) == null
+            } catch (_: Exception) {
+                false
+            }
+            val isActive = ProtectionVpnService.isProtectionActive()
+            val (supported, isAlwaysOn, isLockdown) = ProtectionVpnService.getAlwaysOnState()
+
+            val result = Arguments.createMap().apply {
+                putBoolean("isActive", isActive)
+                putBoolean("isPrepared", isPrepared)
+                putBoolean("alwaysOnSupported", supported)
+                putBoolean("isAlwaysOn", isAlwaysOn)
+                putBoolean("isLockdownEnabled", isLockdown)
+            }
+            promise.resolve(result)
+        } catch (e: Exception) {
+            val fallback = Arguments.createMap().apply {
+                putBoolean("isActive", ProtectionVpnService.isProtectionActive())
+                putBoolean("isPrepared", false)
+                putBoolean("alwaysOnSupported", Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                putBoolean("isAlwaysOn", false)
+                putBoolean("isLockdownEnabled", false)
+            }
+            promise.resolve(fallback)
         }
     }
 
@@ -663,7 +706,7 @@ class ProtectionModule(private val reactContext: ReactApplicationContext) :
     }
 
     /**
-     * Inicia el servicio de protección VPN en segundo plano.
+     * Inicia el servicio de protección VPN en segundo plano y programa el watchdog periódico.
      */
     @ReactMethod
     fun startProtection(promise: Promise) {
@@ -678,9 +721,10 @@ class ProtectionModule(private val reactContext: ReactApplicationContext) :
                 reactContext.startService(intent)
             }
 
-            // Persistir preferencia de estado para BootReceiver
+            // Persistir preferencia de estado para BootReceiver y Watchdog
             val prefs = reactContext.getSharedPreferences("ba_protege_settings_prefs", Context.MODE_PRIVATE)
             prefs.edit().putBoolean("protection_should_be_enabled", true).apply()
+            VpnWatchdogWorker.schedule(reactContext)
 
             promise.resolve(true)
         } catch (e: Exception) {
@@ -689,18 +733,19 @@ class ProtectionModule(private val reactContext: ReactApplicationContext) :
     }
 
     /**
-     * Detiene el servicio de protección VPN.
+     * Detiene el servicio de protección VPN y cancela el watchdog periódico.
      */
     @ReactMethod
     fun stopProtection(promise: Promise) {
         try {
+            val prefs = reactContext.getSharedPreferences("ba_protege_settings_prefs", Context.MODE_PRIVATE)
+            prefs.edit().putBoolean("protection_should_be_enabled", false).apply()
+            VpnWatchdogWorker.cancel(reactContext)
+
             val intent = Intent(reactContext, ProtectionVpnService::class.java).apply {
                 action = ProtectionVpnService.ACTION_STOP
             }
             reactContext.startService(intent)
-
-            val prefs = reactContext.getSharedPreferences("ba_protege_settings_prefs", Context.MODE_PRIVATE)
-            prefs.edit().putBoolean("protection_should_be_enabled", false).apply()
 
             promise.resolve(true)
         } catch (e: Exception) {
@@ -901,6 +946,23 @@ class ProtectionModule(private val reactContext: ReactApplicationContext) :
             promise.resolve(true)
         } catch (e: Exception) {
             promise.reject("E_SET_USER_MODE", "Error guardando modo de usuario: ${e.message}", e)
+        }
+    }
+
+    /**
+     * Persiste el UUID del dispositivo vinculado en SharedPreferences para permitir que
+     * ProtectionVpnService.onRevoke() reporte alertas VPN_DISABLED al backend inmediatamente,
+     * incluso si la interfaz React Native no está activa.
+     */
+    @ReactMethod
+    fun setDeviceUuid(deviceUuid: String, promise: Promise) {
+        try {
+            val cleanUuid = deviceUuid.trim()
+            val prefs = reactContext.getSharedPreferences("ba_protege_settings_prefs", Context.MODE_PRIVATE)
+            prefs.edit().putString("key_paired_device_uuid", cleanUuid).apply()
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("E_SET_DEVICE_UUID", "Error guardando deviceUuid: ${e.message}", e)
         }
     }
 

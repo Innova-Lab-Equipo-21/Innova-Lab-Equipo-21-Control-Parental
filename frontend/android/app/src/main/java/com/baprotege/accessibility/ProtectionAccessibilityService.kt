@@ -29,6 +29,7 @@ import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import com.baprotege.vpn.LotbaFilterEngine
+import com.baprotege.vpn.VpnWatchdogWorker
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -64,6 +65,8 @@ class ProtectionAccessibilityService : AccessibilityService() {
         private const val KEY_RECENT_BLOCK_EVENTS = "key_recent_block_events"
         private const val KEY_RECENT_SECURITY_EVENTS = "key_recent_security_events"
         private const val KEY_USER_MODE = "key_user_mode"
+        private const val KEY_VPN_SETTINGS_GRACE_UNTIL = "key_vpn_settings_grace_until"
+        private const val VPN_WATCHDOG_INTERVAL_MS = 30_000L
 
         private val isRunning = AtomicBoolean(false)
         private val blockedAppPackages = ConcurrentHashMap.newKeySet<String>()
@@ -550,6 +553,7 @@ class ProtectionAccessibilityService : AccessibilityService() {
     }
 
     private var lastBlockTimestamp = 0L
+    private var lastVpnWatchdogCheckMs = 0L
 
     private val browserPackages = setOf(
         "com.android.chrome",
@@ -579,10 +583,14 @@ class ProtectionAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         isRunning.set(true)
         reloadRules(this)
+        checkVpnWatchdogIfNeeded(force = true)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+
+        // Watchdog ligero: verificar periódicamente que el servicio VPN siga activo si corresponde
+        checkVpnWatchdogIfNeeded(force = false)
 
         val pkgName = event.packageName?.toString() ?: return
 
@@ -598,10 +606,20 @@ class ProtectionAccessibilityService : AccessibilityService() {
             }
         }
 
-        // 3. Protección antidesinstalación
+        // 3. Protección antidesinstalación y anti-manipulación de ajustes de VPN
         if (isAntiUninstallEnabled(this)) {
             checkAndBlockUninstall(pkgName, event)
+            checkAndBlockVpnTampering(pkgName)
         }
+    }
+
+    private fun checkVpnWatchdogIfNeeded(force: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastVpnWatchdogCheckMs < VPN_WATCHDOG_INTERVAL_MS) {
+            return
+        }
+        lastVpnWatchdogCheckMs = now
+        VpnWatchdogWorker.ensureVpnRunningIfExpected(this, "AccessibilityWatchdog")
     }
 
     // --------------------------------------------------------------------------
@@ -981,6 +999,67 @@ class ProtectionAccessibilityService : AccessibilityService() {
                 )
             ) {
                 blockUninstallAttempt()
+            }
+        }
+    }
+
+    /**
+     * Protege la pantalla de configuración de VPN del sistema en dispositivos protegidos
+     * (CHILD / ADULT) cuando el menor intenta desconectar u olvidar el perfil VPN de BA Protege+.
+     * Respeta una ventana de gracia temporal cuando el responsable abre Ajustes de VPN desde la app
+     * para configurar "VPN siempre activa".
+     */
+    private fun checkAndBlockVpnTampering(pkgName: String) {
+        if (pkgName != "com.android.settings") return
+
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val userMode = prefs.getString(KEY_USER_MODE, "PARENT") ?: "PARENT"
+        if (userMode.equals("PARENT", ignoreCase = true)) {
+            return
+        }
+
+        val graceUntil = prefs.getLong(KEY_VPN_SETTINGS_GRACE_UNTIL, 0L)
+        if (System.currentTimeMillis() < graceUntil) {
+            return
+        }
+
+        val rootNode = rootInActiveWindow ?: return
+        val mentionsTarget = containsKeyword(rootNode, listOf("ba protege", "baprotege"))
+        if (!mentionsTarget) return
+
+        val vpnKeywords = listOf(
+            "vpn siempre activa",
+            "always-on vpn",
+            "desconectar",
+            "disconnect",
+            "olvidar vpn",
+            "forget vpn",
+            "eliminar perfil vpn",
+            "delete vpn",
+            "bloquear conexiones sin vpn",
+            "block connections without vpn"
+        )
+        if (containsKeyword(rootNode, vpnKeywords)) {
+            val now = System.currentTimeMillis()
+            if (now - lastBlockTimestamp < 1500) {
+                return
+            }
+            lastBlockTimestamp = now
+
+            recordSecurityEvent(
+                "APP_FORCE_STOP",
+                "Se bloqueó un intento de modificar o desconectar la VPN de BA Protege+ en Ajustes"
+            )
+
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            performGlobalAction(GLOBAL_ACTION_BACK)
+
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(
+                    applicationContext,
+                    "La configuración de VPN de BA Protege+ está protegida.",
+                    Toast.LENGTH_LONG
+                ).show()
             }
         }
     }

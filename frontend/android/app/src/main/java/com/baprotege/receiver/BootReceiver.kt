@@ -13,9 +13,8 @@ package com.baprotege.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.util.Log
-import com.baprotege.vpn.ProtectionVpnService
+import com.baprotege.vpn.VpnWatchdogWorker
 
 class BootReceiver : BroadcastReceiver() {
 
@@ -38,15 +37,8 @@ class BootReceiver : BroadcastReceiver() {
 
             if (shouldBeActive) {
                 Log.i(TAG, "🔄 Reiniciando servicio de protección tras arranque del sistema...")
-                val vpnIntent = Intent(context, ProtectionVpnService::class.java).apply {
-                    this.action = ProtectionVpnService.ACTION_START
-                }
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(vpnIntent)
-                } else {
-                    context.startService(vpnIntent)
-                }
+                VpnWatchdogWorker.schedule(context)
+                VpnWatchdogWorker.ensureVpnRunningIfExpected(context, "BootReceiver")
             }
         }
     }

@@ -423,10 +423,14 @@ export class TelemetryService {
       };
       mockDb.securityEvents.push(newEvent);
 
+      const wasVpnActiveMock = Boolean(device?.status?.vpnActive);
       if (device?.status) {
         if (input.eventType === 'VPN_DISABLED') {
           device.status.effectiveStatus = 'INACTIVE';
           device.status.vpnActive = false;
+          if (device.status.permissionsDetail) {
+            device.status.permissionsDetail = { ...device.status.permissionsDetail, vpn: false };
+          }
         } else if (input.eventType === 'PERMISSION_REVOKED') {
           device.status.effectiveStatus = 'PERMISSION_REQUIRED';
           device.status.permissionsOk = false;
@@ -444,6 +448,17 @@ export class TelemetryService {
             const emailData = getUninstallAttemptAlertEmail({ displayName, protectedName, link: activityLink });
             await emailService.sendEmail(responsable.email, emailData.subject, emailData.text, emailData.html).catch(() => {});
           }
+        } else if (input.eventType === 'VPN_DISABLED' && wasVpnActiveMock) {
+          notificationService.sendPermissionDisabledAlert(device.userId, protectedName).catch(() => {});
+          if (responsable?.email) {
+            const emailData = getPermissionDisabledAlertEmail({
+              displayName,
+              protectedName,
+              permissionName: 'VPN',
+              link: 'https://baprotegemas.netlify.app/settings',
+            });
+            await emailService.sendEmail(responsable.email, emailData.subject, emailData.text, emailData.html).catch(() => {});
+          }
         }
       }
 
@@ -454,11 +469,14 @@ export class TelemetryService {
       where: {
         OR: [{ deviceUuid: input.deviceUuid }, { id: input.deviceUuid }],
       },
+      include: { status: true },
     });
 
     if (!device) {
       throw new AppError('Dispositivo no encontrado', 404);
     }
+
+    const wasVpnActive = Boolean(device.status?.vpnActive);
 
     const event = await prisma.securityEvent.create({
       data: {
@@ -471,11 +489,16 @@ export class TelemetryService {
 
     // Si el evento indica pérdida de protección, actualizar el estado efectivo real
     if (input.eventType === 'VPN_DISABLED') {
+      const prevDetail =
+        device.status?.permissionsDetail && typeof device.status.permissionsDetail === 'object'
+          ? (device.status.permissionsDetail as Record<string, unknown>)
+          : null;
       await prisma.deviceStatus.updateMany({
         where: { deviceId: device.id },
         data: {
           effectiveStatus: ProtectionStatus.INACTIVE,
           vpnActive: false,
+          ...(prevDetail ? { permissionsDetail: { ...prevDetail, vpn: false } } : {}),
         },
       });
     } else if (input.eventType === 'PERMISSION_REVOKED') {
@@ -488,26 +511,37 @@ export class TelemetryService {
       });
     }
 
-     // Enviar notificación al responsable si notifyOnSecurity está habilitado
-     const deviceWithConfig = await prisma.device.findUnique({
-       where: { id: device.id },
-       include: { config: true, user: true },
-     });
+    // Enviar notificación al responsable si notifyOnSecurity está habilitado
+    const deviceWithConfig = await prisma.device.findUnique({
+      where: { id: device.id },
+      include: { config: true, user: true },
+    });
 
-     if (deviceWithConfig?.config?.notifyOnSecurity) {
-        const protectedName = deviceWithConfig.childName || deviceWithConfig.deviceName;
-        const displayName = deviceWithConfig.user?.fullName || 'Responsable';
-        const activityLink = 'baprotege://activity';
-         if (input.eventType === 'UNINSTALL_ATTEMPT') {
-          notificationService.sendUninstallAttemptAlert(device.userId, protectedName).catch(() => {});
-          if (deviceWithConfig.user?.email) {
-            const emailData = getUninstallAttemptAlertEmail({ displayName, protectedName, link: activityLink });
-            await emailService.sendEmail(deviceWithConfig.user.email, emailData.subject, emailData.text, emailData.html).catch(() => {});
-          }
+    if (deviceWithConfig?.config?.notifyOnSecurity) {
+      const protectedName = deviceWithConfig.childName || deviceWithConfig.deviceName;
+      const displayName = deviceWithConfig.user?.fullName || 'Responsable';
+      const activityLink = 'baprotege://activity';
+      if (input.eventType === 'UNINSTALL_ATTEMPT') {
+        notificationService.sendUninstallAttemptAlert(device.userId, protectedName).catch(() => {});
+        if (deviceWithConfig.user?.email) {
+          const emailData = getUninstallAttemptAlertEmail({ displayName, protectedName, link: activityLink });
+          await emailService.sendEmail(deviceWithConfig.user.email, emailData.subject, emailData.text, emailData.html).catch(() => {});
+        }
+      } else if (input.eventType === 'VPN_DISABLED' && wasVpnActive) {
+        notificationService.sendPermissionDisabledAlert(device.userId, protectedName).catch(() => {});
+        if (deviceWithConfig.user?.email) {
+          const emailData = getPermissionDisabledAlertEmail({
+            displayName,
+            protectedName,
+            permissionName: 'VPN',
+            link: 'https://baprotegemas.netlify.app/settings',
+          });
+          await emailService.sendEmail(deviceWithConfig.user.email, emailData.subject, emailData.text, emailData.html).catch(() => {});
         }
       }
+    }
 
-      return event;
+    return event;
   }
 
   /**
