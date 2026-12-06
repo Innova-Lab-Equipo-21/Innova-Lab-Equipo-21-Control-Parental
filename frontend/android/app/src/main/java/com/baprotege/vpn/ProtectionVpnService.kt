@@ -124,7 +124,10 @@ class ProtectionVpnService : VpnService(), Runnable {
                 addAddress("10.0.0.2", 32)
                 addDnsServer("1.1.1.1")
                 addDnsServer("8.8.8.8")
-                addRoute("0.0.0.0", 0)
+                // Enrutamiento DNS-only: intercepta únicamente tráfico hacia los servidores DNS
+                // sin secuestrar conexiones TCP/HTTPS normales del dispositivo.
+                addRoute("1.1.1.1", 32)
+                addRoute("8.8.8.8", 32)
                 setBlocking(false)
 
                 try {

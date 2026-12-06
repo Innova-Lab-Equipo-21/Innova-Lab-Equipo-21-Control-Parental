@@ -25,6 +25,7 @@ import {
   getStraightLineCells,
   findMatchingWordPlacement,
 } from '../../../../utils/pasatiempos';
+import { ActionButton } from '../../../ActionButton';
 import { BOTITO_ASSETS } from '../botAssets';
 import { styles } from './WordSearchModal.styles';
 
@@ -230,10 +231,21 @@ export const WordSearchModal: React.FC<WordSearchModalProps> = ({
   const gridLayoutRef = useRef<{ pageX: number; pageY: number; width: number; height: number } | null>(null);
   const dragStartCellRef = useRef<GridCellCoord | null>(null);
   const isDraggingRef = useRef<boolean>(false);
+  const selectedCellsRef = useRef<GridCellCoord[]>(selectedCells);
+  selectedCellsRef.current = selectedCells;
   const currentBoardRef = useRef(currentBoard);
   currentBoardRef.current = currentBoard;
   const foundWordsRef = useRef(foundWords);
   foundWordsRef.current = foundWords;
+  const markWordFoundRef = useRef(markWordFound);
+  markWordFoundRef.current = markWordFound;
+  const handleCellPressRef = useRef(handleCellPress);
+  handleCellPressRef.current = handleCellPress;
+
+  const updateSelectedCells = (nextCells: GridCellCoord[]) => {
+    selectedCellsRef.current = nextCells;
+    setSelectedCells(nextCells);
+  };
 
   const updateGridBounds = () => {
     gridContainerRef.current?.measureInWindow((x, y, width, height) => {
@@ -298,7 +310,7 @@ export const WordSearchModal: React.FC<WordSearchModalProps> = ({
 
           if (cell) {
             dragStartCellRef.current = cell;
-            setSelectedCells([cell]);
+            updateSelectedCells([cell]);
           }
         },
 
@@ -325,7 +337,7 @@ export const WordSearchModal: React.FC<WordSearchModalProps> = ({
             isDraggingRef.current = true;
             const straightLine = getStraightLineCells(start, currentCell);
             if (straightLine && straightLine.length >= 2) {
-              setSelectedCells(straightLine);
+              updateSelectedCells(straightLine);
             }
           }
         },
@@ -338,23 +350,21 @@ export const WordSearchModal: React.FC<WordSearchModalProps> = ({
 
           // Si fue un arrastre con línea recta, evaluar si coincide con una palabra
           if (isDraggingRef.current) {
-            setSelectedCells((activeCells) => {
-              if (activeCells.length >= 2) {
-                const match = findMatchingWordPlacement(
-                  currentBoardRef.current,
-                  activeCells,
-                  foundWordsRef.current
-                );
-                if (match) {
-                  markWordFound(match.word);
-                  return [];
-                }
+            const activeCells = selectedCellsRef.current;
+            updateSelectedCells([]);
+            if (activeCells.length >= 2) {
+              const match = findMatchingWordPlacement(
+                currentBoardRef.current,
+                activeCells,
+                foundWordsRef.current
+              );
+              if (match) {
+                markWordFoundRef.current(match.word);
               }
-              return [];
-            });
+            }
           } else {
             // Si fue un toque simple sin arrastre, delegar al flujo clásico por toques
-            handleCellPress(start.row, start.col);
+            handleCellPressRef.current(start.row, start.col);
           }
           isDraggingRef.current = false;
         },
@@ -364,7 +374,7 @@ export const WordSearchModal: React.FC<WordSearchModalProps> = ({
           isDraggingRef.current = false;
         },
       }),
-    [foundWords, currentBoard]
+    []
   );
 
   if (!visible) return null;
@@ -374,7 +384,7 @@ export const WordSearchModal: React.FC<WordSearchModalProps> = ({
       visible={visible}
       transparent={true}
       animationType="fade"
-      onRequestClose={onClose}
+      onRequestClose={showCelebration ? handleCloseLater : onClose}
     >
       <View style={styles.modalOverlay}>
         <View style={styles.outerWrapper}>
@@ -503,79 +513,80 @@ export const WordSearchModal: React.FC<WordSearchModalProps> = ({
             </View>
           </ScrollView>
 
-          {showCelebration && (
-            <View style={styles.celebrationOverlay}>
-              <View style={styles.celebrationCardOuter}>
-                <View style={styles.celebrationCardInner}>
-                  <TouchableOpacity
-                    style={styles.celebrationCloseBtn}
-                    onPress={handleCloseLater}
-                    accessibilityLabel="Cerrar felicitación"
-                  >
-                    <Text style={styles.celebrationCloseText}>✕</Text>
-                  </TouchableOpacity>
-
-                  <Text style={styles.celebrationTitle}>¡Felicitaciones!</Text>
-                  <Text style={styles.celebrationSubtitle}>
-                    Completaste la sopa de letras sobre {currentTopicPhrase}. ¡Muy bien!
-                  </Text>
-
-                  <View style={styles.celebrationIllustrationRow}>
-                    <Image
-                      source={BOTITO_ASSETS.feliz}
-                      style={styles.celebrationBeti}
-                      resizeMode="contain"
-                    />
-                    <View style={styles.celebrationCheckCircle}>
-                      <Text style={styles.celebrationCheckMark}>✓</Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.celebrationScoreBadge}>
-                    <Text style={styles.celebrationScoreText}>
-                      Encontraste {foundWords.length} de {currentBoard.words.length} palabras escondidas.
-                    </Text>
-                  </View>
-
-                  <View style={styles.celebrationMessageBox}>
-                    <Text style={styles.celebrationMessageText}>
-                      {allBoardsCompletedNow
-                        ? 'Podés charlar en casa o contarle a una persona adulta cómo te fue haciendo las diferentes sopas de letras. ¡Y si querés, también podés salir un rato al aire libre!'
-                        : '¿Querés hacer otra sopa de letras ahora o preferís volver más tarde?'}
-                    </Text>
-                  </View>
-
-                  {allBoardsCompletedNow ? (
-                    <TouchableOpacity
-                      style={styles.celebrationContinueBtn}
-                      onPress={handleFinishCelebration}
-                      activeOpacity={0.85}
-                    >
-                      <Text style={styles.celebrationContinueText}>Continuar</Text>
-                    </TouchableOpacity>
-                  ) : (
-                    <View style={styles.celebrationButtonsRow}>
-                      <TouchableOpacity
-                        style={styles.celebrationSecondaryBtn}
-                        onPress={handleCloseLater}
-                        activeOpacity={0.85}
-                      >
-                        <Text style={styles.celebrationSecondaryText}>Más tarde</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={styles.celebrationPrimaryBtn}
-                        onPress={handleFinishCelebration}
-                        activeOpacity={0.85}
-                      >
-                        <Text style={styles.celebrationContinueText}>Ahora</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
-                </View>
-              </View>
-            </View>
-          )}
         </View>
+
+        {showCelebration && (
+          <View style={styles.celebrationOverlay} pointerEvents="auto">
+            <View style={styles.celebrationModalContent}>
+              {/* Botón de cierre X superior derecho */}
+              <TouchableOpacity
+                style={styles.celebrationCloseBtn}
+                onPress={handleCloseLater}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                accessibilityLabel="Cerrar felicitación"
+              >
+                <Text style={styles.celebrationCloseText}>✕</Text>
+              </TouchableOpacity>
+
+              {/* Ilustración estándar de Botito feliz */}
+              <Image
+                source={BOTITO_ASSETS.feliz}
+                style={styles.celebrationMascotImage}
+                resizeMode="contain"
+              />
+
+              {/* Título */}
+              <Text style={styles.celebrationTitle}>¡Felicitaciones!</Text>
+
+              {/* Subtítulo */}
+              <Text style={styles.celebrationSubtitle}>
+                Completaste la sopa de letras sobre {currentTopicPhrase}. ¡Muy bien!
+              </Text>
+
+              {/* Destaque de palabras encontradas */}
+              <View style={styles.celebrationScoreBadge}>
+                <Text style={styles.celebrationScoreText}>
+                  Encontraste {foundWords.length} de {currentBoard.words.length} palabras escondidas.
+                </Text>
+              </View>
+
+              {/* Consulta / mensaje final */}
+              <Text style={styles.celebrationBody}>
+                {allBoardsCompletedNow
+                  ? 'Podés charlar en casa o contarle a una persona adulta cómo te fue haciendo las diferentes sopas de letras. ¡Y si querés, también podés salir un rato al aire libre!'
+                  : '¿Querés hacer otra sopa de letras ahora o preferís volver más tarde?'}
+              </Text>
+
+              {/* CTAs estándar del app */}
+              {allBoardsCompletedNow ? (
+                <View style={styles.celebrationSingleButtonRow}>
+                  <ActionButton
+                    title="Continuar"
+                    variant="primary"
+                    onPress={handleFinishCelebration}
+                  />
+                </View>
+              ) : (
+                <View style={styles.celebrationDualButtonRow}>
+                  <View style={styles.celebrationDualButtonItem}>
+                    <ActionButton
+                      title="Más tarde"
+                      variant="secondary"
+                      onPress={handleCloseLater}
+                    />
+                  </View>
+                  <View style={styles.celebrationDualButtonItem}>
+                    <ActionButton
+                      title="Ahora"
+                      variant="primary"
+                      onPress={handleFinishCelebration}
+                    />
+                  </View>
+                </View>
+              )}
+            </View>
+          </View>
+        )}
       </View>
     </Modal>
   );

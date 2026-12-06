@@ -409,25 +409,27 @@ export function useProtectedDeviceData({
     }
   }, [loadCustomBlockedList, refreshPermissions, hasRealUuid, deviceUuid]);
 
-  // Heartbeat periódico real cada 60 segundos mientras la pantalla protegida está activa
+  // Heartbeat y sincronización periódica de reglas cada 60 segundos mientras la pantalla protegida está activa
   useEffect(() => {
     if (!hasRealUuid) return;
     const intervalId = setInterval(() => {
       protectionService.sendRealDeviceHeartbeat(deviceUuid).catch(() => false);
+      loadCustomBlockedList();
     }, 60_000);
     return () => clearInterval(intervalId);
-  }, [hasRealUuid, deviceUuid]);
+  }, [hasRealUuid, deviceUuid, loadCustomBlockedList]);
 
   // Actualizar métricas de uso de apps y bloqueos cuando cambian las apps bloqueadas
   useEffect(() => {
     loadActivityUsageAndBlocks();
   }, [loadActivityUsageAndBlocks]);
 
-  // Monitorear cuando la app regresa a primer plano desde Ajustes del sistema
+  // Monitorear cuando la app regresa a primer plano desde Ajustes del sistema u otra app
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
         refreshPermissions();
+        loadCustomBlockedList();
         loadActivityUsageAndBlocks();
         if (hasRealUuid) {
           protectionService.sendRealDeviceHeartbeat(deviceUuid).catch(() => false);
@@ -438,7 +440,7 @@ export function useProtectedDeviceData({
     return () => {
       subscription.remove();
     };
-  }, [refreshPermissions, loadActivityUsageAndBlocks, hasRealUuid, deviceUuid, onForegroundResume]);
+  }, [refreshPermissions, loadCustomBlockedList, loadActivityUsageAndBlocks, hasRealUuid, deviceUuid, onForegroundResume]);
 
   // Identificación del dispositivo protegido vinculado (Menor o Adulto)
   const matchedChildDevice = useMemo(

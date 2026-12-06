@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { emailService } from '../src/services/email.service.js';
 
 test('EmailService envía un mail de prueba', async () => {
-  const to = 'tutor@baprotege.gob.ar';
+  const to = 'baprotegemas@gmail.com';
 
   const result = await emailService.sendEmail(
     to,

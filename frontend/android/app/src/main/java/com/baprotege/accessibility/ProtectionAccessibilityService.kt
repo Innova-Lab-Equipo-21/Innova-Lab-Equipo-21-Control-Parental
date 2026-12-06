@@ -365,6 +365,35 @@ class ProtectionAccessibilityService : AccessibilityService() {
             return null
         }
 
+        private val PROTECTED_PLATFORM_ROOTS = setOf(
+            "google", "android", "samsung", "apple", "microsoft", "xiaomi", "motorola",
+            "huawei", "mozilla", "chrome", "opera", "brave", "firefox", "system",
+            "settings", "launcher", "browser", "search", "play", "store", "inputmethod",
+            "keyboard", "latin", "apps", "mobile", "online", "live", "game", "games",
+            "club", "cash", "gold", "star", "king", "plus", "world", "home", "mail",
+            "chat", "news", "shop", "free", "real", "best", "super", "mega", "prime",
+            "royal", "city", "time", "line", "link", "open", "view", "fast", "safe",
+            "cool", "good", "auto", "data", "info", "site", "web", "net", "org", "com",
+            "bet", "arg", "lat"
+        )
+
+        private val COMPOUND_SECOND_LEVEL_TLDS = setOf(
+            "com", "bet", "org", "net", "gov", "gob", "edu", "co", "ac", "mil"
+        )
+
+        private fun extractBrandRootFromDomain(domain: String): String {
+            val clean = LotbaFilterEngine.normalizeDomain(domain)
+            if (clean.isEmpty()) return ""
+            val parts = clean.split(".").filter { it.isNotEmpty() }
+            if (parts.size < 2) return ""
+            val candidate = if (parts.size >= 3 && parts.last().length == 2 && COMPOUND_SECOND_LEVEL_TLDS.contains(parts[parts.size - 2])) {
+                parts[parts.size - 3]
+            } else {
+                parts[parts.size - 2]
+            }
+            return candidate.lowercase()
+        }
+
         /**
          * Lógica de reciprocidad: Evalúa si un paquete de aplicación en ejecución corresponde
          * a un sitio web bloqueado por el usuario (en lista personalizada) o por LOTBA oficial.
@@ -377,7 +406,7 @@ class ProtectionAccessibilityService : AccessibilityService() {
                     val pkgLower = it.lowercase()
                     cleanPkg == pkgLower || cleanPkg.startsWith("$pkgLower.")
                 }
-                val matchesKey = (key.length >= 4 && cleanPkg.contains(key))
+                val matchesKey = (key.length >= 4 && cleanPkg.split(".").any { it == key })
                 if (matchesPackage || matchesKey) {
                     val defaultDomains = APP_DEFAULT_DOMAINS[key] ?: emptyList()
                     val displayName = APP_DISPLAY_NAMES[key] ?: key.replaceFirstChar { it.uppercase() }
@@ -398,10 +427,12 @@ class ProtectionAccessibilityService : AccessibilityService() {
                 }
             }
 
-            // 2. Coincidencia directa o por raíz de dominio con lista personalizada del usuario
+            val pkgSegments = cleanPkg.split(".").filter { it.isNotEmpty() }.toSet()
+
+            // 2. Coincidencia directa o por segmento exacto de raíz de dominio con lista personalizada
             for (blocked in customBlockedDomains) {
-                val cleanBlocked = blocked.lowercase().trim().removePrefix("www.")
-                if (cleanBlocked.isEmpty()) continue
+                val cleanBlocked = LotbaFilterEngine.normalizeDomain(blocked)
+                if (cleanBlocked.isEmpty() || LotbaFilterEngine.isSafePlatformDomain(cleanBlocked)) continue
 
                 // Paquete idéntico al dominio bloqueado (ej. dominio com.ejemplo.app)
                 if (cleanPkg == cleanBlocked || cleanPkg.startsWith("$cleanBlocked.")) {
@@ -409,21 +440,21 @@ class ProtectionAccessibilityService : AccessibilityService() {
                     return BlockedDomainMatch(cleanBlocked, displayName, isLotba = false)
                 }
 
-                // Raíz del dominio contenida en el paquete (ej. "facebook" en "com.facebook.katana")
-                val rootName = cleanBlocked.substringBeforeLast('.').substringAfterLast('.')
-                if (rootName.length >= 4 && cleanPkg.contains(rootName)) {
+                // Raíz de marca del dominio coincidente con un segmento exacto del paquete
+                val rootName = extractBrandRootFromDomain(cleanBlocked)
+                if (rootName.length >= 4 && !PROTECTED_PLATFORM_ROOTS.contains(rootName) && pkgSegments.contains(rootName)) {
                     val displayName = appPackageToNameMap[cleanPkg] ?: rootName.replaceFirstChar { it.uppercase() }
                     return BlockedDomainMatch(cleanBlocked, displayName, isLotba = false)
                 }
             }
 
-            // 3. Coincidencia con lista oficial LOTBA
+            // 3. Coincidencia con lista oficial LOTBA (solo por segmento exacto de paquete no genérico)
             for (lotbaDom in lotbaBlockedDomains) {
-                val cleanLotba = lotbaDom.lowercase().trim().removePrefix("www.")
-                if (cleanLotba.isEmpty()) continue
+                val cleanLotba = LotbaFilterEngine.normalizeDomain(lotbaDom)
+                if (cleanLotba.isEmpty() || LotbaFilterEngine.isSafePlatformDomain(cleanLotba)) continue
 
-                val rootName = cleanLotba.substringBeforeLast('.').substringAfterLast('.')
-                if (rootName.length >= 4 && cleanPkg.contains(rootName)) {
+                val rootName = extractBrandRootFromDomain(cleanLotba)
+                if (rootName.length >= 4 && !PROTECTED_PLATFORM_ROOTS.contains(rootName) && pkgSegments.contains(rootName)) {
                     val displayName = appPackageToNameMap[cleanPkg] ?: rootName.replaceFirstChar { it.uppercase() }
                     return BlockedDomainMatch(cleanLotba, displayName, isLotba = true)
                 }
@@ -442,8 +473,8 @@ class ProtectionAccessibilityService : AccessibilityService() {
                 try {
                     val array = JSONArray(jsonCustom)
                     for (i in 0 until array.length()) {
-                        val d = array.getString(i).lowercase().trim()
-                        if (d.isNotEmpty()) {
+                        val d = LotbaFilterEngine.normalizeDomain(array.getString(i))
+                        if (d.isNotEmpty() && !LotbaFilterEngine.isSafePlatformDomain(d)) {
                             customBlockedDomains.add(d)
                         }
                     }
@@ -458,8 +489,8 @@ class ProtectionAccessibilityService : AccessibilityService() {
                 try {
                     val array = JSONArray(jsonLotba)
                     for (i in 0 until array.length()) {
-                        val d = array.getString(i).lowercase().trim()
-                        if (d.isNotEmpty()) {
+                        val d = LotbaFilterEngine.normalizeDomain(array.getString(i))
+                        if (d.isNotEmpty() && !LotbaFilterEngine.isSafePlatformDomain(d)) {
                             lotbaBlockedDomains.add(d)
                         }
                     }
@@ -470,8 +501,8 @@ class ProtectionAccessibilityService : AccessibilityService() {
         }
 
         fun isCustomDomainBlocked(host: String): Boolean {
-            val cleanHost = host.lowercase().trim().removeSuffix(".")
-            if (cleanHost.isEmpty()) return false
+            val cleanHost = LotbaFilterEngine.normalizeDomain(host)
+            if (cleanHost.isEmpty() || LotbaFilterEngine.isSafePlatformDomain(cleanHost)) return false
             if (customBlockedDomains.contains(cleanHost)) return true
             for (blocked in customBlockedDomains) {
                 if (cleanHost.endsWith(".$blocked")) return true
@@ -480,8 +511,8 @@ class ProtectionAccessibilityService : AccessibilityService() {
         }
 
         fun isLotbaDomainBlocked(host: String): Boolean {
-            val cleanHost = host.lowercase().trim().removeSuffix(".")
-            if (cleanHost.isEmpty()) return false
+            val cleanHost = LotbaFilterEngine.normalizeDomain(host)
+            if (cleanHost.isEmpty() || LotbaFilterEngine.isSafePlatformDomain(cleanHost)) return false
             if (lotbaBlockedDomains.contains(cleanHost)) return true
             for (blocked in lotbaBlockedDomains) {
                 if (cleanHost.endsWith(".$blocked")) return true
@@ -562,6 +593,7 @@ class ProtectionAccessibilityService : AccessibilityService() {
         "com.chrome.canary",
         "org.chromium.chrome",
         "com.google.android.apps.chrome",
+        "com.google.android.googlequicksearchbox",
         "com.microsoft.emmx",
         "org.mozilla.firefox",
         "org.mozilla.firefox_beta",
@@ -579,6 +611,27 @@ class ProtectionAccessibilityService : AccessibilityService() {
         "com.coloros.browser"
     )
 
+    private fun isProtectedSystemOrInputPackage(cleanPkg: String): Boolean {
+        return cleanPkg == packageName ||
+            cleanPkg == "android" ||
+            cleanPkg == "com.android.systemui" ||
+            cleanPkg == "com.android.settings" ||
+            cleanPkg == "com.android.vending" ||
+            cleanPkg == "com.google.android.gms" ||
+            cleanPkg == "com.google.android.gsf" ||
+            cleanPkg == "com.google.android.googlequicksearchbox" ||
+            cleanPkg == "com.google.android.ext.services" ||
+            cleanPkg == "com.google.android.permissioncontroller" ||
+            cleanPkg == "com.android.permissioncontroller" ||
+            cleanPkg.contains("launcher") ||
+            cleanPkg.contains("inputmethod") ||
+            cleanPkg.contains("keyboard") ||
+            cleanPkg.contains("honeyboard") ||
+            cleanPkg.contains("swiftkey") ||
+            cleanPkg.contains("latinime") ||
+            browserPackages.contains(cleanPkg)
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         isRunning.set(true)
@@ -589,7 +642,7 @@ class ProtectionAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
 
-        // Watchdog ligero: verificar periódicamente que el servicio VPN siga activo si corresponde
+        // Watchdog ligero: verificar periódicamente VPN y sincronizar reglas en dispositivos protegidos
         checkVpnWatchdogIfNeeded(force = false)
 
         val pkgName = event.packageName?.toString() ?: return
@@ -599,7 +652,7 @@ class ProtectionAccessibilityService : AccessibilityService() {
             return
         }
 
-        // 2. Bloqueo de sitios web en navegadores (Chrome, etc.)
+        // 2. Bloqueo de sitios web en navegadores (Chrome, Google App Custom Tabs, etc.)
         if (browserPackages.contains(pkgName.lowercase().trim())) {
             if (checkAndBlockBrowserUrl(pkgName, event)) {
                 return
@@ -620,6 +673,7 @@ class ProtectionAccessibilityService : AccessibilityService() {
         }
         lastVpnWatchdogCheckMs = now
         VpnWatchdogWorker.ensureVpnRunningIfExpected(this, "AccessibilityWatchdog")
+        VpnWatchdogWorker.syncProtectedDeviceRulesIfDue(this, "AccessibilityWatchdog", force = force)
     }
 
     // --------------------------------------------------------------------------
@@ -628,8 +682,8 @@ class ProtectionAccessibilityService : AccessibilityService() {
     private fun checkAndBlockApp(pkgName: String, event: AccessibilityEvent): Boolean {
         val cleanPkg = pkgName.lowercase().trim()
 
-        // Ignorar la propia app de BA Protege+, el sistema base y launchers
-        if (cleanPkg == packageName || cleanPkg == "com.android.systemui" || cleanPkg.contains("launcher") || cleanPkg == "android") {
+        // Nunca bloquear la propia app, teclados/IMEs, navegadores, launchers ni servicios base del sistema
+        if (isProtectedSystemOrInputPackage(cleanPkg)) {
             return false
         }
 
@@ -699,37 +753,53 @@ class ProtectionAccessibilityService : AccessibilityService() {
     // LÓGICA DE BLOQUEO DE SITIOS WEB EN NAVEGADORES
     // --------------------------------------------------------------------------
     private fun isAddressBarCurrentlyEditing(root: AccessibilityNodeInfo?): Boolean {
-    if (root == null) return false
-    val urlIds = listOf(
-        "com.android.chrome:id/url_bar",
-        "com.android.chrome:id/search_box_text",
-        "org.chromium.chrome:id/url_bar",
-        "com.microsoft.emmx:id/url_bar",
-        "com.sec.android.app.sbrowser:id/location_bar_edit_text",
-        "com.opera.browser:id/url_field",
-        "com.brave.browser:id/url_bar"
-    )
-    for (id in urlIds) {
-        val nodes = root.findAccessibilityNodeInfosByViewId(id)
-        if (!nodes.isNullOrEmpty()) {
-            for (node in nodes) {
-                val editing = node.isFocused && node.isEditable
-                val currentText = node.text?.toString()?.trim().orEmpty()
-                node.recycle()
-                // Si está editando y no escribió explícitamente http:// o https://, es escritura/sugerencia previa a Enter
-                if (editing && !currentText.startsWith("http://", true) && !currentText.startsWith("https://", true)) {
-                    return true
+        if (root == null) return false
+
+        // 1. Si hay algún campo editable con foco de entrada (ej. usuario escribiendo en barra de URL o búsqueda)
+        val focusedInput = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        if (focusedInput != null) {
+            val isEditingInput = focusedInput.isEditable ||
+                focusedInput.className?.toString()?.contains("EditText", ignoreCase = true) == true
+            focusedInput.recycle()
+            if (isEditingInput) {
+                return true
+            }
+        }
+
+        // 2. Comprobación explícita sobre los IDs conocidos de barras de dirección/búsqueda
+        val urlIds = listOf(
+            "com.android.chrome:id/url_bar",
+            "com.android.chrome:id/search_box_text",
+            "org.chromium.chrome:id/url_bar",
+            "com.microsoft.emmx:id/url_bar",
+            "com.sec.android.app.sbrowser:id/location_bar_edit_text",
+            "com.opera.browser:id/url_field",
+            "com.brave.browser:id/url_bar",
+            "com.google.android.googlequicksearchbox:id/googleapp_search_box",
+            "com.google.android.googlequicksearchbox:id/search_box"
+        )
+        for (id in urlIds) {
+            val nodes = root.findAccessibilityNodeInfosByViewId(id)
+            if (!nodes.isNullOrEmpty()) {
+                for (node in nodes) {
+                    val editing = node.isFocused && node.isEditable
+                    node.recycle()
+                    if (editing) {
+                        return true
+                    }
                 }
             }
         }
-    }
-    return false
-}
-    private fun checkAndBlockBrowserUrl(pkgName: String, event: AccessibilityEvent): Boolean {
-        if (isAddressBarCurrentlyEditing(rootInActiveWindow)) {
         return false
     }
-        val rawUrl = findUrlInActiveWindow() ?: findUrlInEvent(event) ?: return false
+
+    private fun checkAndBlockBrowserUrl(pkgName: String, event: AccessibilityEvent): Boolean {
+        val root = rootInActiveWindow ?: return false
+        if (isAddressBarCurrentlyEditing(root)) {
+            return false
+        }
+
+        val rawUrl = findUrlInActiveWindow(root, pkgName) ?: return false
         val trimmedRaw = rawUrl.trim()
 
         // Evitar bloquear mientras el usuario solo escribió 1 o 2 caracteres o una frase con espacios
@@ -745,6 +815,11 @@ class ProtectionAccessibilityService : AccessibilityService() {
         // Evitar casos donde el host no tiene un TLD mínimo plausible (ej. "f." o "x.")
         val labels = cleanHost.split(".")
         if (labels.size < 2 || labels.any { it.isEmpty() } || labels.last().length < 2) {
+            return false
+        }
+
+        // Nunca bloquear dominios críticos de infraestructura del sistema/Google
+        if (LotbaFilterEngine.isSafePlatformDomain(cleanHost)) {
             return false
         }
 
@@ -772,26 +847,40 @@ class ProtectionAccessibilityService : AccessibilityService() {
         return false
     }
 
-    private fun findUrlInActiveWindow(): String? {
-        val root = rootInActiveWindow ?: return null
+    private fun findUrlInActiveWindow(root: AccessibilityNodeInfo, pkgName: String): String? {
         try {
-            val targetIds = listOf(
-                "com.android.chrome:id/url_bar",
-                "com.android.chrome:id/search_box_text",
-                "org.chromium.chrome:id/url_bar",
-                "com.microsoft.emmx:id/url_bar",
-                "org.mozilla.firefox:id/url_bar_title",
-                "org.mozilla.firefox:id/toolbar_title",
-                "com.sec.android.app.sbrowser:id/location_bar_edit_text",
-                "com.opera.browser:id/url_field",
-                "com.brave.browser:id/url_bar"
-            )
+            val isGoogleApp = pkgName.equals("com.google.android.googlequicksearchbox", ignoreCase = true)
+            val targetIds = if (isGoogleApp) {
+                // En Google App inspeccionar únicamente barras de URL de Custom Tabs / navegador integrado
+                listOf(
+                    "com.google.android.googlequicksearchbox:id/url_bar",
+                    "com.google.android.googlequicksearchbox:id/googleapp_browser_url_bar",
+                    "com.google.android.googlequicksearchbox:id/browser_url",
+                    "com.android.chrome:id/url_bar"
+                )
+            } else {
+                listOf(
+                    "com.android.chrome:id/url_bar",
+                    "org.chromium.chrome:id/url_bar",
+                    "com.microsoft.emmx:id/url_bar",
+                    "org.mozilla.firefox:id/url_bar_title",
+                    "org.mozilla.firefox:id/toolbar_title",
+                    "com.sec.android.app.sbrowser:id/location_bar_edit_text",
+                    "com.opera.browser:id/url_field",
+                    "com.brave.browser:id/url_bar"
+                )
+            }
             for (id in targetIds) {
                 val nodes = root.findAccessibilityNodeInfosByViewId(id)
                 if (!nodes.isNullOrEmpty()) {
                     for (node in nodes) {
-                        val candidate = node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-                            ?: node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                        val isEditing = node.isFocused && node.isEditable
+                        val candidate = if (!isEditing) {
+                            node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                                ?: node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                        } else {
+                            null
+                        }
                         node.recycle()
                         if (candidate != null) {
                             return candidate
@@ -810,10 +899,10 @@ class ProtectionAccessibilityService : AccessibilityService() {
         if (node == null || depth > 12) return null
         val viewId = node.viewIdResourceName?.lowercase() ?: ""
         if (
-            viewId.contains("url_bar") ||
-            viewId.contains("location_bar") ||
-            viewId.contains("search_box") ||
-            viewId.contains("address_bar")
+            (viewId.contains("url_bar") ||
+                viewId.contains("location_bar") ||
+                viewId.contains("address_bar")) &&
+            !(node.isFocused && node.isEditable)
         ) {
             val candidate = node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
                 ?: node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }
@@ -825,17 +914,6 @@ class ProtectionAccessibilityService : AccessibilityService() {
             val res = findUrlRecursively(child, depth + 1)
             child?.recycle()
             if (res != null) return res
-        }
-        return null
-    }
-
-    private fun findUrlInEvent(event: AccessibilityEvent): String? {
-        val texts = event.text ?: return null
-        for (cs in texts) {
-            val str = cs?.toString()?.trim() ?: continue
-            if (str.contains(".") && !str.contains(" ") && (str.contains("http") || str.contains(".com") || str.contains(".net") || str.contains(".org") || str.contains(".bet") || str.contains(".ar") || str.contains(".br") || str.contains(".io"))) {
-                return str
-            }
         }
         return null
     }

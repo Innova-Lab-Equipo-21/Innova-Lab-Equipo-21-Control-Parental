@@ -513,15 +513,16 @@ describe('Modo Protegido Menor — Pantalla de Inicio replicada', () => {
       ),
       true
     );
-    assert.equal(wordSearchSource.includes('>Más tarde<'), true);
-    assert.equal(wordSearchSource.includes('>Ahora<'), true);
+    assert.equal(wordSearchSource.includes('ActionButton'), true);
+    assert.equal(wordSearchSource.includes('title="Más tarde"'), true);
+    assert.equal(wordSearchSource.includes('title="Ahora"'), true);
     assert.equal(
       wordSearchSource.includes(
         'Podés charlar en casa o contarle a una persona adulta cómo te fue haciendo las diferentes sopas de letras. ¡Y si querés, también podés salir un rato al aire libre!'
       ),
       true
     );
-    assert.equal(wordSearchSource.includes('>Continuar<'), true);
+    assert.equal(wordSearchSource.includes('title="Continuar"'), true);
 
     // Juego de la memoria
     assert.equal(

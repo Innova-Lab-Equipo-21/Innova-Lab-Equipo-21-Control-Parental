@@ -305,6 +305,10 @@ export function App(): React.JSX.Element {
     protectionService.setDeviceUuid(uuid).catch(() => {});
     if (pairedMode) {
       setCurrentMode(pairedMode);
+      protectionService.setUserMode(pairedMode).catch(() => {});
+    }
+    if (targetMode === 'CHILD' || targetMode === 'ADULT') {
+      protectionService.syncProtectionRulesWithNative(uuid, targetMode).catch(() => false);
     }
 
     // Verificar si ya tiene todos los 6 permisos habilitados

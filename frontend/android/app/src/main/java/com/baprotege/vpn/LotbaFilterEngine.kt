@@ -34,6 +34,40 @@ class LotbaFilterEngine private constructor(context: Context) {
         private const val KEY_DOMAINS_JSON = "key_blocked_domains_json"
         private const val KEY_VERSION = "key_blocklist_version"
 
+        /**
+         * Dominios críticos de infraestructura del sistema Android/Google que nunca
+         * deben bloquearse para evitar interrupciones en Play Store, teclado o navegador.
+         */
+        val SAFE_PLATFORM_DOMAINS = setOf(
+            "play.google.com",
+            "google.com",
+            "googleapis.com",
+            "gstatic.com",
+            "android.com",
+            "clients3.google.com",
+            "connectivitycheck.gstatic.com"
+        )
+
+        fun normalizeDomain(raw: String): String {
+            var s = raw.lowercase().trim()
+            if (s.startsWith("https://")) s = s.substring(8)
+            if (s.startsWith("http://")) s = s.substring(7)
+            if (s.startsWith("www.")) s = s.substring(4)
+            val slashIdx = s.indexOf('/')
+            if (slashIdx != -1) s = s.substring(0, slashIdx)
+            val colonIdx = s.indexOf(':')
+            if (colonIdx != -1) s = s.substring(0, colonIdx)
+            val queryIdx = s.indexOf('?')
+            if (queryIdx != -1) s = s.substring(0, queryIdx)
+            return s.removeSuffix(".").trim()
+        }
+
+        fun isSafePlatformDomain(host: String): Boolean {
+            val clean = normalizeDomain(host)
+            if (clean.isEmpty()) return false
+            return SAFE_PLATFORM_DOMAINS.contains(clean)
+        }
+
         @Volatile
         private var INSTANCE: LotbaFilterEngine? = null
 
@@ -57,7 +91,10 @@ class LotbaFilterEngine private constructor(context: Context) {
             try {
                 val jsonArray = JSONArray(rawJson)
                 for (i in 0 until jsonArray.length()) {
-                    blockedDomains.add(jsonArray.getString(i).lowercase().trim())
+                    val normalized = normalizeDomain(jsonArray.getString(i))
+                    if (normalized.isNotEmpty() && !isSafePlatformDomain(normalized)) {
+                        blockedDomains.add(normalized)
+                    }
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -89,7 +126,10 @@ class LotbaFilterEngine private constructor(context: Context) {
     fun updateBlocklist(version: Int, domains: List<String>) {
         this.currentVersion = version
         this.blockedDomains.clear()
-        val normalized = domains.map { it.lowercase().trim() }
+        val normalized = domains
+            .map { normalizeDomain(it) }
+            .filter { it.isNotEmpty() && !isSafePlatformDomain(it) }
+            .distinct()
         this.blockedDomains.addAll(normalized)
         saveToCache(version, normalized)
     }
@@ -113,8 +153,11 @@ class LotbaFilterEngine private constructor(context: Context) {
      * Soporta coincidencia exacta y verificación de subdominios (ej. "m.apuestas.bet").
      */
     fun isDomainBlocked(host: String): Boolean {
-        val cleanHost = host.lowercase().trim().removeSuffix(".")
-        
+        val cleanHost = normalizeDomain(host)
+        if (cleanHost.isEmpty() || isSafePlatformDomain(cleanHost)) {
+            return false
+        }
+
         // Coincidencia exacta
         if (blockedDomains.contains(cleanHost)) {
             return true
