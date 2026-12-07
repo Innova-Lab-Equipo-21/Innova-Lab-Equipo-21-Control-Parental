@@ -1,27 +1,22 @@
-# BA Protege+ QA Control Center — Vercel Edition
+# BA Protege+ — QA Control Center
 
-Esta edición está preparada para desplegarse como sitio estático en Vercel. No requiere backend ni variables de entorno.
+Panel web estático de gestión de calidad (QA) del proyecto **BA Protege+**, preparado para desplegarse en **Vercel** y conectado directamente a **Supabase** (Auth + PostgreSQL) para trabajo colaborativo en equipo.
 
-## Publicar en Vercel
-1. Descomprime el ZIP.
-2. Sube el contenido de esta carpeta a un repositorio GitHub.
-3. En Vercel, selecciona **Add New → Project** y conecta ese repositorio.
-4. Framework Preset: **Other**.
-5. Build Command: dejar vacío.
-6. Output Directory: `.` (raíz del proyecto).
-7. Pulsa **Deploy**.
+## Publicar en Vercel (desde el Monorepo)
+1. En Vercel, selecciona **Add New → Project** e importa el repositorio `Innova-Lab-Equipo-21/Innova-Lab-Equipo-21-Control-Parental`.
+2. Configura **Root Directory** como `qa-control-center`.
+3. **Framework Preset:** `Other` (dejar *Build Command* y *Output Directory* vacíos; las rutas ya están definidas en `vercel.json`).
+4. Pulsa **Deploy**.
 
-También puedes usar Vercel CLI desde esta carpeta: `npx vercel`.
+También puedes desplegar desde esta carpeta con Vercel CLI (`npx vercel`) o previsualizar localmente con `npx serve .`.
 
-## Uso
-- Abre la aplicación desplegada.
-- Ve a Dashboard y pulsa **Cargar casos iniciales**.
-- Crea una ejecución, selecciona casos y guarda resultados.
-- Registra bugs con Title, Description, Level - Area, Steps to reproduce, Current Behavior, Expected Behavior, Additional Notes, Attachments, Component, Affects Version, Fix Version, Platform y Reproduction Rate.
-- En **Bugs**, usa **Exportar bugs JSON** para compartir tus defectos con otro tester y **Importar bugs** para agregar los que esa persona haya encontrado. La importación combina los registros, omite duplicados y renumera IDs si hay conflictos.
-- Exporta reportes JSON o el catálogo CSV.
+## Acceso y Uso
+- **Inicio de sesión:** Requiere una cuenta autorizada en **Supabase Auth** para acceder al espacio compartido del equipo QA.
+- **Dashboard:** Muestra métricas compartidas (*Pass rate*, ejecuciones recientes, bugs abiertos/críticos) y permite cargar el catálogo base desde `cases.json` mediante **Cargar casos iniciales** (usa `upsert` sin duplicar casos existentes).
+- **Casos de prueba y Ejecuciones:** Permite filtrar casos por módulo/ID, crear sesiones de ejecución por build (guardando *snapshot* de los casos) y registrar resultados (`PASS`, `FAIL`, `BLOCKED`, `SKIPPED`, `NOT_RUN`) con trazabilidad del usuario ejecutor.
+- **Bugs (Defect Management):** Registra defectos con *Title, Description, Level - Area, Severity, Steps to reproduce, Current Behavior, Expected Behavior, Additional Notes, Attachments, Component, Affects Version, Fix Version, Platform* y *Reproduction Rate*.
+- **Importar / Exportar:** En **Bugs** puedes exportar o importar listados en JSON (combina registros, omite duplicados y renumera claves `BUG-XXXX` automáticamente). En **Reportes** puedes descargar el estado completo en JSON o el catálogo de casos en CSV.
 
-## Persistencia y limitaciones
-Esta versión guarda todos los datos en `localStorage` del navegador. En el formulario de bugs, el campo Attachments registra los nombres de los archivos seleccionados, pero no sube ni almacena los archivos adjuntos. La importación/exportación de bugs comparte los datos del reporte, no los archivos binarios adjuntos. Es ideal para una demo o uso individual inicial, pero los datos no se comparten entre testers, dispositivos o navegadores y se pierden si se borra el almacenamiento del sitio. Exporta copias de seguridad periódicamente.
-
-Para uso real de equipo, el siguiente paso recomendado es conectar Supabase (PostgreSQL + autenticación + almacenamiento de evidencias) o un backend persistente. No se ha desplegado por ti: este paquete está preparado para que lo publiques en tu cuenta de Vercel.
+## Persistencia y Limitaciones Actuales
+- **Datos compartidos en Supabase:** Todos los registros se almacenan y sincronizan en tiempo real entre miembros del equipo QA en las tablas `qa_test_cases`, `qa_test_runs`, `qa_test_results` y `qa_defects` (no depende de `localStorage`).
+- **Archivos adjuntos (`Attachments`):** En el formulario de bugs solo se guardan los **nombres de los archivos seleccionados**; la subida de archivos binarios (capturas/videos a Supabase Storage) aún no está habilitada en esta versión.

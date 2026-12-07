@@ -5,19 +5,18 @@
 Proyecto: BA Protege+
 Componente: Frontend Mobile Android (React Native + Kotlin)
 Archivo: frontend/README.md
-Descripción: Documentación técnica completa, guía de instalación, Kit UI/UX,
-             Flujo de Acceso Inteligente (Primer Acceso del Responsable),
-             Panel Ejecutivo de Actividad con Datos Reales y Alto Contraste
-             Cognitivo (LOTBA Azul vs. Personalizada Ámbar), Persistencia de
-             Período (Hoy por defecto), Destaque de Hoy en Gráficos,
-             Identificación de Origen (Adulto Protegido -> Responsable),
-             Dashboards Diferenciados para Protegido Adulto y Menor (Pasatiempos
-             con Quiz, Sopa de Letras y Memoria de 12 piezas), Mascotas Boti y
-             Botito con Sentimientos Dinámicos y Suite de 142 Pruebas.
+Descripción: Documentación técnica de la aplicación móvil Android (Modo Responsable,
+             Adulto Protegido y Menor Protegido), módulos nativos en Kotlin,
+             integración con Railway/Firebase y guía de compilación de APK.
 ==============================================================================
 -->
 
-Aplicación móvil desarrollada en **React Native 0.87 + TypeScript** con un **Kit UI/UX del Sistema de Diseño oficial**, **Flujo Ordenado de Acceso con detección de Primer Ingreso del Responsable (`responsibleFirstAccess.ts`)**, pantalla de **Selección de Modo optimizada sin scroll**, arquitectura de **Autenticación Modular (`src/components/auth/`)** con **Modales Bottom Sheet Legales (`TermsModal` / `PrivacyModal`)** y selector de fecha (`DatePickerModal`), **Ingreso con Google (`logo_google.png`)**, **Gestión y Auditoría de 6 Permisos Android (`PermissionsScreen.tsx`)** con activación unidireccional en modos protegidos, **Navegación de 5 Pestañas en Modo Responsable (`DashboardNavbar.tsx`)**, **Panel Ejecutivo de Actividad con Datos Reales (`src/components/dashboard/actividad/`)** con visualización de alto contraste cognitivo, persistencia de período en `AsyncStorage`, destaque dinámico del día de hoy y anonimización de dominios LOTBA, **Trazabilidad de Origen de Bloqueos entre Adulto Protegido y Responsable**, **Dashboards Diferenciados de 4 Módulos para Protegido Adulto y Protegido Menor** (con pestaña **Pasatiempos**: *Quiz*, *Sopa de letras* y *Juego de la memoria de 12 piezas*), **Sistema de Mascotas Emocionales (`Beti`, `Boti` y `Botito`)**, **Autoprotección del Responsable con bloqueo obligatorio de 24hs**, gestión de **hasta 5 dispositivos vinculados** (con deshabilitación del engranaje de configuración mientras el dispositivo esté inactivo), módulos nativos en **Kotlin 2.x** para filtrado local `VpnService`, **Capa de Servicios API Modularizada (`src/services/api/`)** y **Suite Automatizada de 142 Tests (31 suites)**.
+Aplicación móvil Android desarrollada en **React Native (0.76) + TypeScript + Kotlin**, diseñada para la prevención de apuestas ilegales y el acompañamiento digital familiar. Ofrece experiencias diferenciadas para tres perfiles —**Responsable (Tutor)**, **Adulto Protegido** y **Menor Protegido**— integrando:
+
+- **Protección nativa en segundo plano (Kotlin):** filtrado local de dominios mediante `VpnService` (lista oficial LOTBA + reglas personalizadas), servicio de accesibilidad antidesinstalación protegido con OTP por correo, persistencia tras reinicio (`BootReceiver`), lector QR nativo (**CameraX + ML Kit**), pantalla empática de bloqueo y notificaciones push (**FCM**).
+- **Gestión integral del Responsable:** autenticación con correo y **Google Sign-In**, vinculación de hasta **5 dispositivos** (código de 6 dígitos o QR), auditoría en tiempo real de los **6 permisos Android**, **Autoprotección de 24 horas**, gestión de sitios/apps con límites de tiempo y **Panel Ejecutivo de Actividad** con datos reales y anonimización de dominios LOTBA.
+- **Experiencia adaptada para Protegidos:** dashboards propios para Adulto y Menor, pestaña educativa **Pasatiempos** (*Cuestionario*, *Sopa de letras* y *Juego de la memoria*), trazabilidad de bloqueos voluntarios y expresiones emocionales de la mascota oficial **Botito**.
+- **Calidad y distribución:** cliente API conectado a producción en **Railway**, landing institucional en **Vercel** (`https://baprotegemas.vercel.app/`), distribución de APK firmada en **GitHub Releases** y suite automatizada de **232 tests (51 suites en 30 archivos)**.
 
 ---
 
@@ -39,23 +38,23 @@ Aplicación móvil desarrollada en **React Native 0.87 + TypeScript** con un **K
 
 ## 🛠️ Tecnologías y Arquitectura
 
-- **Framework Móvil:** React Native 0.87 (TypeScript estricto)
+- **Framework Móvil:** React Native 0.76.6 + React 18.3 + TypeScript estricto
 - **Sistema de Diseño:** Kit UI/UX oficial (`src/theme/` y `src/components/`)
 - **Compilación Android:** Gradle + Android Studio (Emulador o Celular Físico)
 - **Capa Nativa Android:** Kotlin 2.x / Android SDK Platform 35/37 (Java 17)
-- **Motor de Filtrado:** `android.net.VpnService` local con caché offline
+- **Motor de Filtrado y Seguridad:** `VpnService` local con caché offline, `ProtectionAccessibilityService` (antidesinstalación), `QrScannerActivity` (**CameraX + ML Kit**) y `BlockedScreenActivity`
 - **Anti-Bypass & Resiliencia:** `BootReceiver` (`RECEIVE_BOOT_COMPLETED`) y validación de tiempo confiable (`getReliableTimestamp()`)
-- **Servicios en Primer Plano:** `NotificationManager` con canal persistente de seguridad
+- **Servicios en Primer Plano y Push:** `NotificationManager` + `@react-native-firebase/messaging` (FCM)
 - **Puente Nativo:** `ProtectionModule` (`ReactContextBaseJavaModule`)
 - **Capa de Servicios API:** Modularizada en `src/services/api/` (`auth`, `devices`, `blocklist`, `selfControl`, `telemetry`) con cliente configurado hacia la API en producción en **Railway** (`https://innova-lab-equipo-21-control-parental-ba-protege.up.railway.app/api`), fachada unificada `apiService` y soporte híbrido online/offline (`safeStorage`)
 - **Autenticación con Google & Firebase:** Integración nativa con `@react-native-google-signin/google-signin` (`src/services/googleAuth.service.ts`) sincronizada con `google-services.json` (huellas SHA-1/SHA-256 de debug y release)
-- **Compilación Release Optimizada:** Firma digital vía `android/keystore.properties`, filtro de arquitecturas ARM (`arm64-v8a`, `armeabi-v7a`) en release (~28 MB) y copia automática hacia `landing/assets/apk/ba-protege-release.apk`
+- **Compilación Release y Distribución:** Firma digital vía `android/keystore.properties`, filtro ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`, ~57 MB) y publicación pública mediante **GitHub Releases** (`releases/latest/download/ba-protege-release.apk`) enlazada desde la landing en **Vercel** (`https://baprotegemas.vercel.app/`)
 - **Persistencia Local:** `@react-native-async-storage/async-storage` para sesiones, preferencias y períodos de analítica
-- **Testing Automatizado:** Node Test Runner + `tsx` (`142 tests` distribuidos en `31 suites` y `18` archivos de prueba)
+- **Testing Automatizado:** Node Test Runner + `tsx` (`232 tests` distribuidos en `51 suites` y `30` archivos de prueba)
 
 ---
 
-## 🔄 Flujo Ordenado de Acceso y "Elegir proteção"
+## 🔄 Flujo Ordenado de Acceso y "Elegir protección"
 
 La aplicación estructura su navegación desde `src/App.tsx` adaptándose al perfil elegido y recordando si el Responsable ya realizó su configuración inicial:
 
@@ -128,7 +127,7 @@ La aplicación estructura su navegación desde `src/App.tsx` adaptándose al per
 5. **Trazabilidad de Bloqueos del Adulto Protegido:**
    - Todo sitio o aplicación bloqueado voluntariamente por un **Adulto Protegido** queda registrado con metadatos de autoría (`ADULTO_PROTEGIDO`), es **permanente para el protegido** (solo el Responsable puede editarlo, pausarlo o eliminarlo) y se identifica visualmente en el panel del Responsable.
 6. **Juegos Educativos de Uso Único Diario en Modo Menor (`pasatiempos.ts`):**
-   - Cuando el menor completa un juego (*Quiz*, *Sopa de letras* o *Juego de la memoria*), no tiene opción de volver a jugarlo: pasa automáticamente al final de la lista en estado **Completado / Inactivo**, promoviendo el descanso de pantallas al finalizar los 3 desafíos.
+   - Cuando el menor completa un juego (*Cuestionario*, *Sopa de letras* o *Juego de la memoria*), no tiene opción de volver a jugarlo: pasa automáticamente al final de la lista en estado **Completado / Inactivo**, promoviendo el descanso de pantallas al finalizar los 3 desafíos.
 
 ---
 
@@ -145,15 +144,12 @@ La aplicación estructura su navegación desde `src/App.tsx` adaptándose al per
 - **Warning (`#D97706` / `#FEF3C7`):** Avisos de permisos pendientes (`DISPOSITIVO NO PROTEGIDO`) y requisitos previos de autoprotección.
 - **Danger (`#DC3545`):** Bloqueos críticos, alertas para menores y acciones destructivas.
 
-### 2. Mascotas Oficiales por Perfil y Sentimiento (`botMascots.ts` & `botAssets.ts`)
-Cada rol cuenta con su propio asistente visual y expresiones emocionales adaptadas al mensaje de cada pantalla o modal:
-- **Beti (`beti.png`):** Asistente institucional del **Tutor Responsable**.
-- **Boti (`src/assets/icons/bot/adulto/boti_*.png`):** Compañero del **Modo Protegido Adulto** en 4 estados emocionales:
-  - `feliz` (éxito, protección activa, puntaje alto en Quiz ≥ 80%).
-  - `pensando` (preguntas del Quiz, búsqueda, información y configuración).
-  - `nervioso` (advertencias de bloqueo irreversible, permisos pendientes, puntaje medio).
-  - `triste` (intentos de desbloqueo restringidos, errores o puntaje bajo < 40%).
-- **Botito (`src/assets/icons/bot/menor/botito_*.png`):** Compañero amigable del **Modo Protegido Menor** con los mismos 4 sentimientos (`feliz`, `pensando`, `nervioso`, `triste`) aplicados en *Inicio*, *Pasatiempos*, *Quiz*, *Sopa de letras*, *Juego de la memoria* y modales de feedback.
+### 2. Mascota Oficial y Expresiones Emocionales (`botMascots.ts` & `botAssets.ts`)
+La mascota oficial de **BA Protege+** es **Botito**, con 4 expresiones emocionales adaptadas al contexto de cada pantalla, juego o modal:
+- `feliz` (éxito, protección activa, juegos completados y puntaje alto en el Cuestionario).
+- `pensando` (preguntas del Cuestionario, búsqueda, información y configuración).
+- `nervioso` (advertencias de bloqueo irreversible y permisos pendientes).
+- `triste` (intentos de desbloqueo restringidos, errores o puntaje bajo en el Cuestionario).
 
 ### 3. Botón Flotante con Tooltip Auto-Ocultable (`FabWithTooltip.tsx`)
 - Bocadillo contextual (*"Bloquear sitio o app"*, *"Nuevo dispositivo"*) que se oculta automáticamente tras **3 segundos** para mantener limpia la interfaz.
@@ -202,18 +198,18 @@ Módulo ubicado en `src/components/dashboard/sitios/` con hooks desacoplados (`u
 
 ### A. Modo Protegido Adulto (`src/components/dashboard/protected/adulto/`)
 Barra inferior de 4 pestañas (`AdultoNavbar.tsx`): **`Inicio` · `Sitios y apps` · `Actividad` · `Cuenta`**
-1. **`AdultoInicioSection.tsx`:** Réplica adaptada de la Home con saludo, bloque `DISPOSITIVO NO PROTEGIDO` (permisos), card de **Quiz diario con Boti** (una vez completado muestra puntaje y consejo saludable sin permitir repetirlo en el día), contadores de **Sitios** y **Apps** bloqueados con CTA `Ver`, resumen **Tiempo de uso de mis apps** y enlace a **Preguntas frecuentes**.
-2. **`AdultoSitiosSection.tsx`:** Permite consultar elementos bloqueados, **buscar** y **ordenar** (`AdultoSitiosOptionsModal.tsx`) e **incluir nuevos sitios o apps** (`AdultoAddSiteModal.tsx`, `AdultoAddAppModal.tsx`) con advertencia previa con **Boti nervioso** explicando que solo el Responsable podrá desactivarlos o eliminarlos. No incluye Autoprotección ni opciones de edición/borrado.
+1. **`AdultoInicioSection.tsx`:** Réplica adaptada de la Home con saludo, bloque `DISPOSITIVO NO PROTEGIDO` (permisos), card de **Cuestionario diario con Botito** (una vez completado muestra puntaje y consejo saludable sin permitir repetirlo en el día), contadores de **Sitios** y **Apps** bloqueados con CTA `Ver`, resumen **Tiempo de uso de mis apps** y enlace a **Preguntas frecuentes**.
+2. **`AdultoSitiosSection.tsx`:** Permite consultar elementos bloqueados, **buscar** y **ordenar** (`AdultoSitiosOptionsModal.tsx`) e **incluir nuevos sitios o apps** (`AdultoAddSiteModal.tsx`, `AdultoAddAppModal.tsx`) con advertencia previa con **Botito nervioso** explicando que solo el Responsable podrá desactivarlos o eliminarlos. No incluye Autoprotección ni opciones de edición/borrado.
 3. **`AdultoActividadSection.tsx`:** Detalle diario de tiempo en pantalla por aplicación y hábitos digitales saludables.
 4. **`AdultoCuentaSection.tsx`:** Perfil protegido (solo lectura), acceso a Permisos, Ayuda y soporte, Información legal y Cerrar sesión.
 
 ### B. Modo Protegido Menor (`src/components/dashboard/protected/menor/` y `juegos/`)
 Barra inferior diferenciada de 4 pestañas (`MenorNavbar.tsx`): **`Inicio` · `Pasatiempos` · `Actividad` · `Cuenta`**
-1. **`MenorInicioSection.tsx`:** Saludo dinámico, bloque `DISPOSITIVO NO PROTEGIDO`, **card dinámico de juego pendiente con Botito** (ofrece secuencialmente *Quiz* → *Sopa de letras* → *Juego de la memoria*, salteando los ya completados; al completar los 3 invita a salir con amigos o realizar actividades sin pantallas), banner preventivo *"SI SOS MENOR NO PODÉS INGRESAR A SITIOS DE APUESTAS"*, **Tiempo de uso de mis apps** y **Preguntas frecuentes**.
+1. **`MenorInicioSection.tsx`:** Saludo dinámico, bloque `DISPOSITIVO NO PROTEGIDO`, **card dinámico de juego pendiente con Botito** (ofrece secuencialmente *Cuestionario* → *Sopa de letras* → *Juego de la memoria*, salteando los ya completados; al completar los 3 invita a salir con amigos o realizar actividades sin pantallas), banner preventivo *"SI SOS MENOR NO PODÉS INGRESAR A SITIOS DE APUESTAS"*, **Tiempo de uso de mis apps** y **Preguntas frecuentes**.
 2. **`MenorPasatiemposSection.tsx` (`Pasatiempos`):**
    - Cabecera institucional con botón **Volver** hacia `Inicio`, título **"Pasatiempos"** y contador `X/3 completados`.
    - **3 Juegos Educativos (`src/components/dashboard/protected/juegos/`):**
-     - **`QuizModal.tsx`:** Preguntas interactivas sobre seguridad digital y hábitos saludables con **Botito**.
+     - **`QuizModal.tsx` (Cuestionario):** Preguntas interactivas sobre seguridad digital y hábitos saludables con **Botito**.
      - **`WordSearchModal.tsx`:** **Sopa de letras** interactiva con tableros validados sin colisiones y selección por línea recta.
      - **`MemoryGameModal.tsx`:** **Juego de la memoria de 12 piezas (6 pares)** temáticos con contador de movimientos y festejo final con **Botito feliz**.
    - Todo juego completado queda **inactivo** (sin opción de rejugar) y se desplaza automáticamente al **final de la lista**.
@@ -233,16 +229,16 @@ Barra inferior diferenciada de 4 pestañas (`MenorNavbar.tsx`): **`Inicio` · `P
 1. **Nuevo Módulo de Actividad (`src/components/dashboard/actividad/`)**: Integración completa de la Propuesta Superadora de analítica con Alto Contraste Cognitivo (Azul LOTBA vs. Ámbar Personalizada), arquitectura modular (`atomic/`, `blocks/`, `hooks/`), anonimización de URLs de LOTBA, y orquestación con datos reales vía `useRealAnalyticsData.ts`.
 2. **Persistencia de Filtro de Período y Destaque de «Hoy»**: Apertura inicial obligatoria en **Hoy** con persistencia en `AsyncStorage` (`@ba_protege_actividad_period`). Destaque visual continuo de la barra de hoy (corona `HOY`, borde institucional y opacidad plena) en las vistas diaria y horaria, eliminando la sigla ambigua `"int."`.
 3. **Protección de Configuración en Dispositivos Inactivos (`DeviceCard.tsx`)**: Deshabilitación condicional del ícono de engranaje (opacidad 35%, no clickeable) mientras la vinculación no haya sido completada por el dispositivo protegido.
-4. **Mascotas Emocionales `Boti` y `Botito` (`botMascots.ts` + `botAssets.ts`)**: 8 ilustraciones PNG dedicadas (`feliz`, `pensando`, `nervioso`, `triste`) asignadas contextualmente en pantallas, juegos y modales.
+4. **Expresiones Emocionales de `Botito` (`botMascots.ts` + `botAssets.ts`)**: Ilustraciones PNG dedicadas (`feliz`, `pensando`, `nervioso`, `triste`) asignadas contextualmente en pantallas, juegos y modales.
 5. **Réplicas Adaptadas de Home y Cuenta para Adulto y Menor**: Consistencia visual de extremo a extremo entre los 3 perfiles operativos respetando permisos y restricciones por rol.
 6. **Pasatiempos con Juego de la Memoria de 12 Piezas e Inactivación Post-Victoria**: Reemplazo del antiguo rompecabezas por `MemoryGameModal.tsx` (6 pares / 12 cartas) y ordenamiento dinámico de juegos completados al final de la lista.
 7. **Metadatos de Origen + Filtro en Sitios y Apps**: Sincronización de bloqueos creados por Adulto Protegido hacia la lista del Responsable con identificador visual y filtro dedicado.
 8. **Reglas Globales y Desactivación de Antidesinstalación Protegida con OTP (`AntiUninstallCodeModal.tsx`)**: Código de 6 dígitos con correo enmascarado del responsable para desactivar Antidesinstalación, con invalidación automática al cerrar.
-9. **Producción en Railway + Google Sign-In Nativo + APK de Release (~28 MB)**:
+9. **Producción en Railway + Google Sign-In Nativo + APK de Release en GitHub Releases (~57 MB)**:
    - Cliente HTTP (`src/services/api/client.ts`) apuntando al backend HTTPS en **Railway**, habilitando registro y login desde cualquier celular físico sin depender de red local.
    - `googleAuth.service.ts` actualizado con el Web Client ID oficial del proyecto Firebase, selector limpio de cuenta y sincronización del token tras vincular Google en Cuenta.
-   - Configuración de firma de release (`keystore.properties.example`), filtro ABI (`arm64-v8a`, `armeabi-v7a`) que reduce la APK de ~113 MB a **~28 MB**, registro de huellas SHA-1/SHA-256 de debug y release en `google-services.json` y script `npm run build:apk:release`.
-10. **Crecimiento de la Suite de Pruebas**: Expansión a **142 tests automatizados en 31 suites**, garantizando cobertura integral en métricas, persistencia, flujos de vinculación, permisos y reglas de seguridad.
+   - Configuración de firma de release (`keystore.properties.example`), filtro ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`, ~57 MB), registro de huellas SHA-1/SHA-256 de debug y release en `google-services.json`, compilación con `npm run build:apk:release` y distribución pública vía **GitHub Releases** enlazada desde la landing en **Vercel** (`https://baprotegemas.vercel.app/`).
+10. **Crecimiento de la Suite de Pruebas**: Expansión a **232 tests automatizados en 51 suites (30 archivos)**, garantizando cobertura integral en métricas, persistencia, flujos de vinculación, permisos y reglas de seguridad.
 
 ---
 
@@ -255,10 +251,12 @@ frontend/
 ├── android/                                      # Proyecto nativo Android (Gradle, Kotlin, VpnService, ProtectionModule)
 │   ├── app/google-services.json                  # Configuración Firebase (clientes OAuth debug + release y Web Client ID)
 │   └── keystore.properties.example               # Plantilla para configuración local de firma de release
+├── landing/                                      # Landing page institucional en Vercel, guía de instalación y reset de contraseña (ver landing/README.md)
+├── scripts/                                      # Utilidades de build local (copy-apk.js)
 ├── src/
 │   ├── assets/                                   # Recursos gráficos oficiales
 │   │   ├── icons/                                # Íconos vectoriales y PNG (UI, navbar, escudo, engrenaje, etc.)
-│   │   │   └── bot/                              # Mascotas oficiales: Beti (Tutor), Boti (Adulto) y Botito (Menor)
+│   │   │   └── bot/                              # Expresiones oficiales de la mascota Botito
 │   │   └── logo/                                 # Logotipos institucionales (BA, BA Protege+, Google)
 │   ├── components/                               # Componentes visuales desacoplados
 │   │   ├── auth/                                 # Módulos de autenticación, términos y date picker
@@ -275,7 +273,7 @@ frontend/
 │   │   │   └── protected/                        # Dashboards dedicados para dispositivos vinculados
 │   │   │       ├── adulto/                       # Dashboard adaptado para Modo Adulto Protegido
 │   │   │       ├── menor/                        # Dashboard lúdico para Modo Menor Protegido
-│   │   │       └── juegos/                       # Juegos educativos (Quiz, Sopa de Letras, Memoria 12 piezas)
+│   │   │       └── juegos/                       # Juegos educativos (Cuestionario, Sopa de Letras, Memoria 12 piezas)
 │   │   └── [UI Común]                            # Botones, cabecera #EAF3FF, switches, badges y modales reutilizables
 │   ├── data/                                     # Contenidos estáticos y guiones de tutoriales de onboarding
 │   ├── screens/                                  # Pantallas y orquestadores principales del ciclo de vida
@@ -287,7 +285,7 @@ frontend/
 │   ├── theme/                                    # Tokens de diseño global (paleta de colores, tipografía, bordes)
 │   ├── types/                                    # Contratos e interfaces TypeScript del dominio
 │   └── utils/                                    # Lógica pura de negocio y funciones de utilidad
-└── tests/                                        # Suite de 142 tests automatizados (31 suites en 18 archivos)
+└── tests/                                        # Suite de 232 tests automatizados (51 suites en 30 archivos)
 ```
 
 ---
@@ -305,25 +303,22 @@ npm install
 npm run lint
 ```
 
-### 3. Ejecutar la Suite Completa de Tests Automatizados (`142 tests / 31 suites`)
+### 3. Ejecutar la Suite Completa de Tests Automatizados (`232 tests / 51 suites`)
 ```bash
 npm test
 ```
 
-### 4. Compilar APK de Release para la Landing y Celulares Físicos (~28 MB)
+### 4. Compilar APK de Release y Publicar en GitHub Releases (~57 MB)
 1. Crear `frontend/android/keystore.properties` a partir de `frontend/android/keystore.properties.example` apuntando a la keystore de release local (`baprotege-release.keystore`, excluida de Git).
 2. *(Opcional al publicar nueva versión)* Incrementar `versionCode` y `versionName` en `android/app/build.gradle`.
 3. Ejecutar un único comando desde `frontend/`:
 ```bash
 npm run build:apk:release
 ```
-- Compila automáticamente el bundle JS/Hermes (no hace falta correr `npm run build:bundle`), filtra ABIs a `arm64-v8a` y `armeabi-v7a`, firma la APK en modo release (`debuggable = false`) y la deja en:
+- Compila automáticamente el bundle JS/Hermes (no hace falta correr `npm run build:bundle`), compila las ABIs `arm64-v8a`, `armeabi-v7a` y `x86_64`, firma la APK en modo release (`debuggable = false`) y la genera en:
   - `android/app/build/outputs/apk/release/app-release.apk`
-  - `landing/assets/apk/ba-protege-release.apk` *(copia automática vía `copyReleaseApkToLanding`)*
-- Si se necesita volver a copiar manualmente el último release generado a la landing:
-```bash
-npm run copy:apk
-```
+  - `landing/assets/apk/ba-protege-release.apk` *(copia local ignorada por Git y `.vercelignore`; también regenerable con `npm run copy:apk`)*
+4. **Publicar para descarga pública:** Subir el binario con el nombre exacto **`ba-protege-release.apk`** en una nueva **GitHub Release** (marcada como *Latest release*). El botón de descarga de la landing en **Vercel** (`https://baprotegemas.vercel.app/`) apunta automáticamente a `.../releases/latest/download/ba-protege-release.apk`.
 - **Nota:** Si el dispositivo tenía instalada previamente una versión `debug`, desinstalarla una única vez antes de instalar la versión `release`.
 
 ### 5. Compilar y Ejecutar APK Debug (Emulador x86_64 y Desarrollo)
