@@ -1,0 +1,163 @@
+name: Release Android APK
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag de versão semântica (ex: v1.0.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build & Publish BA Protege+ APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract version from tag
+        id: version
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG_NAME="${{ inputs.tag }}"
+          else
+            TAG_NAME="${GITHUB_REF_NAME}"
+          fi
+
+          if [[ ! "$TAG_NAME" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::Tag '$TAG_NAME' inválida. Use o formato semântico vMAJOR.MINOR.PATCH (ex: v1.0.1)."
+            exit 1
+          fi
+
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          VERSION_NAME="${MAJOR}.${MINOR}.${PATCH}"
+          VERSION_CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
+
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+
+          echo "Tag: ${TAG_NAME} | versionName: ${VERSION_NAME} | versionCode: ${VERSION_CODE}"
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run TypeScript typecheck and automated test suite
+        working-directory: frontend
+        run: |
+          npm run lint
+          npm test
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore Android Release Keystore from Secrets
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          MISSING=0
+          for VAR in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!VAR}" ]; then
+              echo "::error::Secret obrigatório ausente: ${VAR}. Cadastre-o em Settings -> Secrets and variables -> Actions."
+              MISSING=1
+            fi
+          done
+          if [ "$MISSING" -ne 0 ]; then
+            exit 1
+          fi
+
+          echo "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > frontend/android/app/baprotege-release.keystore
+
+          cat <<EOF > frontend/android/keystore.properties
+          storeFile=baprotege-release.keystore
+          storePassword=${ANDROID_KEYSTORE_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS}
+          keyPassword=${ANDROID_KEY_PASSWORD}
+          EOF
+
+      - name: Build signed Release APK
+        working-directory: frontend/android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleRelease \
+            -PappVersionName="${{ steps.version.outputs.version_name }}" \
+            -PappVersionCode="${{ steps.version.outputs.version_code }}" \
+            --no-daemon
+
+      - name: Prepare release asset and checksum
+        id: asset
+        shell: bash
+        run: |
+          APK_PATH="frontend/landing/assets/apk/ba-protege-release.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            mkdir -p frontend/landing/assets/apk
+            cp frontend/android/app/build/outputs/apk/release/app-release.apk "$APK_PATH"
+          fi
+
+          SIZE_MB=$(awk "BEGIN {printf \"%.2f\", $(stat -c%s "$APK_PATH") / 1048576}")
+          SHA256=$(sha256sum "$APK_PATH" | awk '{print $1}')
+
+          echo "apk_path=${APK_PATH}" >> "$GITHUB_OUTPUT"
+          echo "size_mb=${SIZE_MB}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+
+          echo "APK pronta: ${APK_PATH} (${SIZE_MB} MB) | SHA-256: ${SHA256}"
+
+      - name: Clean up signing credentials
+        if: always()
+        shell: bash
+        run: |
+          rm -f frontend/android/app/baprotege-release.keystore
+          rm -f frontend/android/keystore.properties
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag_name }}
+          name: BA Protege+ ${{ steps.version.outputs.tag_name }}
+          make_latest: true
+          generate_release_notes: true
+          body: |
+            ### 📦 BA Protege+ `${{ steps.version.outputs.tag_name }}`
+
+            - **Versão Android:** `${{ steps.version.outputs.version_name }}` (`versionCode ${{ steps.version.outputs.version_code }}`)
+            - **Arquivo:** `ba-protege-release.apk` (`${{ steps.asset.outputs.size_mb }} MB`)
+            - **Arquiteturas:** `arm64-v8a`, `armeabi-v7a`, `x86_64`
+            - **SHA-256:** `${{ steps.asset.outputs.sha256 }}`
+            - **Download direto (Landing):** https://github.com/${{ github.repository }}/releases/latest/download/ba-protege-release.apk
+          files: |
+            ${{ steps.asset.outputs.apk_path }}

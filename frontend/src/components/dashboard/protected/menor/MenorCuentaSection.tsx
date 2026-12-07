@@ -20,6 +20,7 @@ import { GlobalRulesSection } from '../../cuenta/GlobalRulesSection';
 import { HelpSection } from '../../cuenta/HelpSection';
 import { LegalSection } from '../../cuenta/LegalSection';
 import { BOTITO_ASSETS } from '../botAssets';
+import { useAppVersion, formatAppVersionLabel } from '../../../../hooks/useAppVersion';
 import { styles } from './MenorCuentaSection.styles';
 
 export interface MenorCuentaSectionProps {
@@ -45,6 +46,7 @@ export const MenorCuentaSection: React.FC<MenorCuentaSectionProps> = ({
   onExitMode,
 }) => {
   const displayName = childName?.trim() || 'Menor protegido';
+  const appVersion = useAppVersion();
 
   return (
     <View style={styles.container}>
@@ -98,7 +100,7 @@ export const MenorCuentaSection: React.FC<MenorCuentaSectionProps> = ({
       {/* 6. Versión de la app al final */}
       <View style={styles.versionFooter}>
         <Text style={styles.versionTitle}>
-          BA Protege+ v1.0.0 (Build 2025.3)
+          {formatAppVersionLabel(appVersion)}
         </Text>
         <Text style={styles.versionSubtitle}>
           Lotería de la Ciudad de Buenos Aires (LOTBA S.E.)

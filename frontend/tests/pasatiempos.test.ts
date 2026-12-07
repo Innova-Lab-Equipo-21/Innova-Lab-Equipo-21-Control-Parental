@@ -583,7 +583,8 @@ describe('Modos Protegidos (Adulto y Menor) — Pestaña Cuenta replicada de Res
       assert.equal(source.includes('GlobalRulesSection'), true);
       assert.equal(source.includes('showAutoproteccion={false}'), true);
       assert.equal(source.includes('Cerrar sesión'), true);
-      assert.equal(source.includes('BA Protege+ v1.0.0'), true);
+      assert.equal(source.includes('useAppVersion'), true);
+      assert.equal(source.includes('formatAppVersionLabel(appVersion)'), true);
 
       // Secciones excluidas en modos protegidos
       assert.equal(source.toLowerCase().includes('autoprotección'), false);
@@ -592,6 +593,13 @@ describe('Modos Protegidos (Adulto y Menor) — Pestaña Cuenta replicada de Res
       assert.equal(source.toLowerCase().includes('zona de peligro'), false);
       assert.equal(source.toLowerCase().includes('eliminar cuenta'), false);
     }
+
+    const parentDashboardSource = fs.readFileSync(
+      path.resolve(__dirname, '../src/screens/ParentDashboardScreen.tsx'),
+      'utf8'
+    );
+    assert.equal(parentDashboardSource.includes('useAppVersion'), true);
+    assert.equal(parentDashboardSource.includes('formatAppVersionLabel(appVersion)'), true);
   });
 });
 

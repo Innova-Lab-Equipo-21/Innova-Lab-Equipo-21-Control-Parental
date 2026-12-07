@@ -308,17 +308,23 @@ npm run lint
 npm test
 ```
 
-### 4. Compilar APK de Release y Publicar en GitHub Releases (~57 MB)
-1. Crear `frontend/android/keystore.properties` a partir de `frontend/android/keystore.properties.example` apuntando a la keystore de release local (`baprotege-release.keystore`, excluida de Git).
-2. *(Opcional al publicar nueva versión)* Incrementar `versionCode` y `versionName` en `android/app/build.gradle`.
-3. Ejecutar un único comando desde `frontend/`:
+### 4. Compilar APK de Release y Publicar en GitHub Releases (~63 MB)
+- **Publicación automatizada por tag (recomendado):** El workflow `.github/workflows/release-apk.yml` ejecuta `npm run lint`, `npm test`, compila y firma la APK inyectando automáticamente `appVersionName`/`appVersionCode` desde la tag y la publica como *Latest release* (`ba-protege-release.apk`) al ejecutar:
+```bash
+git tag v1.0.1
+git push origin v1.0.1
+```
+  *(Requiere tener configurados una única vez en GitHub Secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD`).*
+- **Compilación local manual:**
+  1. Crear `frontend/android/keystore.properties` a partir de `frontend/android/keystore.properties.example` apuntando a la keystore local (`baprotege-release.keystore`, excluida de Git).
+  2. Ejecutar desde `frontend/`:
 ```bash
 npm run build:apk:release
 ```
-- Compila automáticamente el bundle JS/Hermes (no hace falta correr `npm run build:bundle`), compila las ABIs `arm64-v8a`, `armeabi-v7a` y `x86_64`, firma la APK en modo release (`debuggable = false`) y la genera en:
-  - `android/app/build/outputs/apk/release/app-release.apk`
-  - `landing/assets/apk/ba-protege-release.apk` *(copia local ignorada por Git y `.vercelignore`; también regenerable con `npm run copy:apk`)*
-4. **Publicar para descarga pública:** Subir el binario con el nombre exacto **`ba-protege-release.apk`** en una nueva **GitHub Release** (marcada como *Latest release*). El botón de descarga de la landing en **Vercel** (`https://baprotegemas.vercel.app/`) apunta automáticamente a `.../releases/latest/download/ba-protege-release.apk`.
+  - Compila automáticamente el bundle JS/Hermes y las ABIs `arm64-v8a`, `armeabi-v7a` y `x86_64`, firma la APK en modo release (`debuggable = false`) y la genera en:
+    - `android/app/build/outputs/apk/release/app-release.apk`
+    - `landing/assets/apk/ba-protege-release.apk` *(copia local ignorada por Git y `.vercelignore`; también regenerable con `npm run copy:apk`)*
+  - El botón de descarga de la landing en **Vercel** (`https://baprotegemas.vercel.app/`) apunta automáticamente a `.../releases/latest/download/ba-protege-release.apk`.
 - **Nota:** Si el dispositivo tenía instalada previamente una versión `debug`, desinstalarla una única vez antes de instalar la versión `release`.
 
 ### 5. Compilar y Ejecutar APK Debug (Emulador x86_64 y Desarrollo)

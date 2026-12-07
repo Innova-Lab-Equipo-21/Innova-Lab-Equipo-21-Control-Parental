@@ -64,25 +64,32 @@ A landing é hospedada gratuitamente na **Vercel** com deploy automático a part
 
 ## 📦 Como Atualizar o APK de Release (GitHub Releases)
 
-Para economizar banda de hospedagem e evitar versionar binários pesados no Git, o arquivo `ba-protege-release.apk` (**~57 MB**, compatível com `arm64-v8a`, `armeabi-v7a` e `x86_64`) **não é commitado no repositório** (ignorado pelo `.gitignore` e pelo `.vercelignore`) e é distribuído via **GitHub Releases**.
+Para economizar banda de hospedagem e evitar versionar binários pesados no Git, o arquivo `ba-protege-release.apk` (**~63 MB**, compatível com `arm64-v8a`, `armeabi-v7a` e `x86_64`) **não é commitado no repositório** (ignorado pelo `.gitignore` e pelo `.vercelignore`) e é distribuído via **GitHub Releases**.
 
 O botão **"Descargar BA Protege +"** em `index.html` aponta para o link permanente da última release:
 ```text
 https://github.com/Innova-Lab-Equipo-21/Innova-Lab-Equipo-21-Control-Parental/releases/latest/download/ba-protege-release.apk
 ```
 
-### Fluxo para publicar uma nova versão do APK:
-1. Atualize `versionCode` e `versionName` em `frontend/android/app/build.gradle`.
-2. Dentro da pasta `frontend/`, compile e assine o APK de release:
+### Fluxo automatizado via GitHub Actions (recomendado)
+O workflow `.github/workflows/release-apk.yml` compila, assina e publica automaticamente o `ba-protege-release.apk` como **Latest release** sempre que uma tag semântica `vMAJOR.MINOR.PATCH` é enviada:
+
+```bash
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+- **O que o workflow faz:** executa `npm run lint` e `npm test`, injeta automaticamente `versionName` (`1.0.1`) e `versionCode` (`10001`), assina o APK com o keystore salvo em **GitHub Secrets** (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`), calcula o SHA-256 e publica a Release no GitHub.
+- **Resultado:** assim que a Action finaliza, o link da landing já passa a entregar a nova versão automaticamente, sem precisar alterar `index.html`.
+- *(Também pode ser disparado manualmente pela aba **Actions → Release Android APK → Run workflow** no GitHub).*
+
+### Fluxo manual local (fallback)
+1. Dentro da pasta `frontend/`, compile e assine o APK de release (opcionalmente passando `-PappVersionName` e `-PappVersionCode`):
    ```bash
    npm run build:apk:release
    ```
-   *(Isso gera `frontend/android/app/build/outputs/apk/release/app-release.apk` e mantém uma cópia local em `frontend/landing/assets/apk/ba-protege-release.apk` — fora do Git).*
-3. Acesse [New Release no GitHub](https://github.com/Innova-Lab-Equipo-21/Innova-Lab-Equipo-21-Control-Parental/releases/new):
-   - Crie uma nova tag (ex.: `v1.0.1`) apontando para `main`.
-   - Anexe o arquivo mantendo **exatamente o nome `ba-protege-release.apk`**.
-   - Deixe marcada a opção **Latest release** e clique em **Publish release**.
-4. **Pronto!** O link do botão na landing passa automaticamente a baixar a nova versão sem precisar alterar `index.html`.
+   *(Gera `frontend/android/app/build/outputs/apk/release/app-release.apk` e copia para `frontend/landing/assets/apk/ba-protege-release.apk` — fora do Git).*
+2. Crie uma nova Release no GitHub anexando o arquivo com **exatamente o nome `ba-protege-release.apk`** e marcada como **Latest release**.
 
 ---
 

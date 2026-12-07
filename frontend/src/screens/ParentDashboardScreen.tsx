@@ -63,6 +63,7 @@ import { colors } from '../theme/colors';
 import { checkRealDevicePermissions } from '../utils/permissionChecker';
 import { saveNavigationState } from '../utils/navigationSession';
 import { protectionService } from '../services/protection.service';
+import { useAppVersion, formatAppVersionLabel } from '../hooks/useAppVersion';
 import { safeStorage } from '../services/api/client';
 import {
   ResponsibleInitialAction,
@@ -97,6 +98,7 @@ export const ParentDashboardScreen: React.FC<ParentDashboardScreenProps> = ({
   liveRefreshNonce = 0,
 }) => {
   const [isLoggedIn, setIsLoggedIn] = useState(!!initialToken);
+  const appVersion = useAppVersion();
   const [currentUser, setCurrentUser] = useState<any>(initialUser || null);
   const [pairingCode, setPairingCode] = useState<string | null>(null);
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
@@ -1063,7 +1065,7 @@ export const ParentDashboardScreen: React.FC<ParentDashboardScreenProps> = ({
             {/* 7. Versión de la app al final */}
             <View style={{ alignItems: 'center', marginTop: 16, marginBottom: 24 }}>
               <Text style={{ fontSize: 11, color: colors.textSecondary, fontWeight: '700' }}>
-                BA Protege+ v1.0.0
+                {formatAppVersionLabel(appVersion)}
               </Text>
               <Text style={{ fontSize: 10, color: colors.textMuted, marginTop: 2 }}>
                 Gobierno de la Ciudad de Buenos Aires
