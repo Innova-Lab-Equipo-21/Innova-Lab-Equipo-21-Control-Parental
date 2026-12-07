@@ -5,7 +5,7 @@
  * Archivo: SplashVideoView.kt
  * Descripción: Vista nativa liviana basada en TextureView + MediaPlayer para
  *              reproducir videos locales desde res/raw (apertura.mp4 en Splash y
- *              hola_botito.mp4 en Onboarding) con ajuste cover o contain sin distorsión.
+ *              app_baprotegemas.mp4 en Onboarding) con ajuste cover o contain sin distorsión.
  * ==============================================================================
  */
 
@@ -14,6 +14,9 @@ package com.baprotege.bridge
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Gravity
 import android.view.Surface
@@ -33,9 +36,11 @@ class SplashVideoView(private val reactContext: ThemedReactContext) :
 
     companion object {
         private const val TAG = "SplashVideoView"
+        private const val PROGRESS_INTERVAL_MS = 250L
         const val EVENT_VIDEO_READY = "topSplashVideoReady"
         const val EVENT_VIDEO_END = "topSplashVideoEnd"
         const val EVENT_VIDEO_ERROR = "topSplashVideoError"
+        const val EVENT_VIDEO_PROGRESS = "topSplashVideoProgress"
     }
 
     private val textureView: TextureView = TextureView(reactContext).apply {
@@ -48,6 +53,7 @@ class SplashVideoView(private val reactContext: ThemedReactContext) :
         surfaceTextureListener = this@SplashVideoView
     }
 
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var mediaPlayer: MediaPlayer? = null
     private var surface: Surface? = null
     private var resourceName: String? = null
@@ -55,6 +61,10 @@ class SplashVideoView(private val reactContext: ThemedReactContext) :
     private var repeat: Boolean = false
     private var paused: Boolean = false
     private var resizeMode: String = "cover"
+    private var reportProgress: Boolean = false
+    private var pendingSeekMs: Int = -1
+    private var lastSeekToken: Int = 0
+    private var hasPendingSeekCommand: Boolean = false
 
     private var videoWidth: Int = 0
     private var videoHeight: Int = 0
@@ -62,6 +72,14 @@ class SplashVideoView(private val reactContext: ThemedReactContext) :
     private var hasCompleted: Boolean = false
     private var readyEventSent: Boolean = false
     private var isLifecycleRegistered: Boolean = false
+
+    private val progressRunnable = object : Runnable {
+        override fun run() {
+            if (!reportProgress || !isPrepared || mediaPlayer == null) return
+            emitProgressEvent()
+            mainHandler.postDelayed(this, PROGRESS_INTERVAL_MS)
+        }
+    }
 
     init {
         addView(textureView)
@@ -112,6 +130,85 @@ class SplashVideoView(private val reactContext: ThemedReactContext) :
         if (resizeMode != normalized) {
             resizeMode = normalized
             updateTextureTransform()
+        }
+    }
+
+    fun setReportProgress(enabled: Boolean) {
+        reportProgress = enabled
+        if (enabled && isPrepared) {
+            startProgressUpdates()
+        } else if (!enabled) {
+            stopProgressUpdates()
+        }
+    }
+
+    fun setSeekToMs(positionMs: Double) {
+        if (positionMs >= 0.0) {
+            pendingSeekMs = positionMs.toInt()
+        }
+    }
+
+    fun setSeekToken(token: Int) {
+        if (token == lastSeekToken) return
+        lastSeekToken = token
+        hasPendingSeekCommand = true
+    }
+
+    fun flushPendingSeek() {
+        if (!hasPendingSeekCommand) return
+        if (pendingSeekMs >= 0 && isPrepared) {
+            hasPendingSeekCommand = false
+            val target = pendingSeekMs
+            pendingSeekMs = -1
+            performSeek(target)
+        }
+    }
+
+    private fun performSeek(targetMs: Int) {
+        val player = mediaPlayer ?: return
+        if (!isPrepared) return
+        try {
+            val duration = player.duration.coerceAtLeast(0)
+            val clamped = if (duration > 0) targetMs.coerceIn(0, duration) else targetMs.coerceAtLeast(0)
+            hasCompleted = false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                player.seekTo(clamped.toLong(), MediaPlayer.SEEK_CLOSEST)
+            } else {
+                player.seekTo(clamped)
+            }
+            if (!paused && !player.isPlaying) {
+                player.start()
+            }
+            emitProgressEvent(overrideCurrentMs = clamped)
+        } catch (_: IllegalStateException) {
+            // Ignorar si MediaPlayer aún no está listo
+        }
+    }
+
+    private fun startProgressUpdates() {
+        stopProgressUpdates()
+        if (!reportProgress || !isPrepared) return
+        emitProgressEvent()
+        mainHandler.postDelayed(progressRunnable, PROGRESS_INTERVAL_MS)
+    }
+
+    private fun stopProgressUpdates() {
+        mainHandler.removeCallbacks(progressRunnable)
+    }
+
+    private fun emitProgressEvent(overrideCurrentMs: Int? = null) {
+        val player = mediaPlayer ?: return
+        if (!isPrepared || !reportProgress) return
+        try {
+            val durationMs = player.duration.coerceAtLeast(0)
+            val currentMs = (overrideCurrentMs ?: player.currentPosition).coerceAtLeast(0)
+            val surfaceId = UIManagerHelper.getSurfaceId(reactContext)
+            val dispatcher = UIManagerHelper.getEventDispatcherForReactTag(reactContext, id)
+            dispatcher?.dispatchEvent(
+                SplashVideoProgressEvent(surfaceId, id, currentMs, durationMs)
+            )
+        } catch (_: IllegalStateException) {
+            // Ignorar si MediaPlayer fue liberado
         }
     }
 
@@ -179,13 +276,34 @@ class SplashVideoView(private val reactContext: ThemedReactContext) :
                 videoHeight = mp.videoHeight
                 applyVolume()
                 post { updateTextureTransform() }
+
+                val initialSeek = pendingSeekMs
+                pendingSeekMs = -1
+                hasPendingSeekCommand = false
+                if (initialSeek > 0) {
+                    val duration = mp.duration.coerceAtLeast(0)
+                    val clamped = if (duration > 0) initialSeek.coerceIn(0, duration) else initialSeek
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            mp.seekTo(clamped.toLong(), MediaPlayer.SEEK_CLOSEST)
+                        } else {
+                            mp.seekTo(clamped)
+                        }
+                    } catch (_: IllegalStateException) {
+                    }
+                }
+
                 if (!paused) {
                     mp.start()
-                } else {
+                } else if (initialSeek <= 0) {
                     try {
                         mp.seekTo(1)
                     } catch (_: IllegalStateException) {
                     }
+                }
+
+                if (reportProgress) {
+                    startProgressUpdates()
                 }
 
                 // Respaldo si el dispositivo no dispara MEDIA_INFO_VIDEO_RENDERING_START
@@ -339,6 +457,7 @@ class SplashVideoView(private val reactContext: ThemedReactContext) :
     }
 
     private fun releasePlayer() {
+        stopProgressUpdates()
         isPrepared = false
         mediaPlayer?.let { player ->
             try {
@@ -378,6 +497,22 @@ class SplashVideoView(private val reactContext: ThemedReactContext) :
             if (message != null) {
                 map.putString("message", message)
             }
+            return map
+        }
+    }
+
+    private class SplashVideoProgressEvent(
+        surfaceId: Int,
+        viewTag: Int,
+        private val currentTimeMs: Int,
+        private val durationMs: Int
+    ) : Event<SplashVideoProgressEvent>(surfaceId, viewTag) {
+        override fun getEventName(): String = EVENT_VIDEO_PROGRESS
+
+        override fun getEventData(): WritableMap {
+            val map = Arguments.createMap()
+            map.putDouble("currentTimeMs", currentTimeMs.toDouble())
+            map.putDouble("durationMs", durationMs.toDouble())
             return map
         }
     }

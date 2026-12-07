@@ -15,7 +15,7 @@ import path from 'node:path';
 const frontendRoot = path.resolve(__dirname, '..');
 
 describe('Pantalla de Apertura — Video Vertical apertura.mp4 y Logo Superior', () => {
-  it('Los videos apertura.mp4, hola_botito.mp4 y botito_bienvenida.mp4 existen en src/assets/videos y en android res/raw', () => {
+  it('Los videos apertura.mp4, app_baprotegemas.mp4 y botito_bienvenida.mp4 existen en src/assets/videos y en android res/raw', () => {
     const srcApertura = path.join(frontendRoot, 'src', 'assets', 'videos', 'apertura.mp4');
     const rawApertura = path.join(
       frontendRoot,
@@ -27,8 +27,14 @@ describe('Pantalla de Apertura — Video Vertical apertura.mp4 y Logo Superior',
       'raw',
       'apertura.mp4'
     );
-    const srcHolaBotito = path.join(frontendRoot, 'src', 'assets', 'videos', 'hola_botito.mp4');
-    const rawHolaBotito = path.join(
+    const srcOnboardingVideo = path.join(
+      frontendRoot,
+      'src',
+      'assets',
+      'videos',
+      'app_baprotegemas.mp4'
+    );
+    const rawOnboardingVideo = path.join(
       frontendRoot,
       'android',
       'app',
@@ -36,7 +42,7 @@ describe('Pantalla de Apertura — Video Vertical apertura.mp4 y Logo Superior',
       'main',
       'res',
       'raw',
-      'hola_botito.mp4'
+      'app_baprotegemas.mp4'
     );
     const srcBotitoBienvenida = path.join(
       frontendRoot,
@@ -59,8 +65,14 @@ describe('Pantalla de Apertura — Video Vertical apertura.mp4 y Logo Superior',
 
     assert.ok(fs.existsSync(srcApertura), 'Debe existir src/assets/videos/apertura.mp4');
     assert.ok(fs.existsSync(rawApertura), 'Debe existir android/app/src/main/res/raw/apertura.mp4');
-    assert.ok(fs.existsSync(srcHolaBotito), 'Debe existir src/assets/videos/hola_botito.mp4');
-    assert.ok(fs.existsSync(rawHolaBotito), 'Debe existir android/app/src/main/res/raw/hola_botito.mp4');
+    assert.ok(
+      fs.existsSync(srcOnboardingVideo),
+      'Debe existir src/assets/videos/app_baprotegemas.mp4'
+    );
+    assert.ok(
+      fs.existsSync(rawOnboardingVideo),
+      'Debe existir android/app/src/main/res/raw/app_baprotegemas.mp4'
+    );
     assert.ok(
       fs.existsSync(srcBotitoBienvenida),
       'Debe existir src/assets/videos/botito_bienvenida.mp4'

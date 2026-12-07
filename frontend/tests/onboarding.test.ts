@@ -85,11 +85,11 @@ describe('Pantalla de Onboarding y Flujo Wizard de 3 Pantallas', () => {
     );
   });
 
-  test('Paso 3 debe reproducir automáticamente hola_botito.mp4 en marco vertical con botón de pantalla completa', () => {
+  test('Paso 3 debe reproducir automáticamente app_baprotegemas.mp4 en marco vertical con botón de pantalla completa', () => {
     assert.ok(onboardingSource.includes('¿Tenés dudas?'), 'Paso 3 debe usar el título "¿Tenés dudas?"');
     assert.ok(
-      onboardingSource.includes("ONBOARDING_VIDEO_RESOURCE = 'hola_botito'"),
-      'Paso 3 debe configurar el recurso local hola_botito'
+      onboardingSource.includes("ONBOARDING_VIDEO_RESOURCE = 'app_baprotegemas'"),
+      'Paso 3 debe configurar el recurso local app_baprotegemas'
     );
     assert.ok(
       onboardingSource.includes('<SplashVideoView'),
@@ -100,6 +100,13 @@ describe('Pantalla de Onboarding y Flujo Wizard de 3 Pantallas', () => {
         onboardingSource.includes('fullscreenCornerButton') &&
         onboardingSource.includes('<Modal'),
       'Paso 3 debe usar marco vertical, botón cuadrado de pantalla completa y modal'
+    );
+    assert.ok(
+      onboardingSource.includes('Reiniciar video') &&
+        onboardingSource.includes('Barra de progreso del video') &&
+        onboardingSource.includes('onVideoProgress') &&
+        onboardingSource.includes('seekToMs'),
+      'Paso 3 debe incluir barra inferior con botón de reinicio y barra de progreso interactiva'
     );
     assert.equal(
       onboardingSource.includes('Ver en pantalla completa'),

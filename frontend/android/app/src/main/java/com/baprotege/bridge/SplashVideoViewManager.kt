@@ -56,11 +56,32 @@ class SplashVideoViewManager : SimpleViewManager<SplashVideoView>() {
         view.setResizeMode(resizeMode)
     }
 
+    @ReactProp(name = "reportProgress", defaultBoolean = false)
+    fun setReportProgress(view: SplashVideoView, reportProgress: Boolean) {
+        view.setReportProgress(reportProgress)
+    }
+
+    @ReactProp(name = "seekToMs", defaultDouble = -1.0)
+    fun setSeekToMs(view: SplashVideoView, seekToMs: Double) {
+        view.setSeekToMs(seekToMs)
+    }
+
+    @ReactProp(name = "seekToken", defaultInt = 0)
+    fun setSeekToken(view: SplashVideoView, seekToken: Int) {
+        view.setSeekToken(seekToken)
+    }
+
+    override fun onAfterUpdateTransaction(view: SplashVideoView) {
+        super.onAfterUpdateTransaction(view)
+        view.flushPendingSeek()
+    }
+
     override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> {
         return mutableMapOf(
             SplashVideoView.EVENT_VIDEO_READY to mapOf("registrationName" to "onVideoReady"),
             SplashVideoView.EVENT_VIDEO_END to mapOf("registrationName" to "onVideoEnd"),
-            SplashVideoView.EVENT_VIDEO_ERROR to mapOf("registrationName" to "onVideoError")
+            SplashVideoView.EVENT_VIDEO_ERROR to mapOf("registrationName" to "onVideoError"),
+            SplashVideoView.EVENT_VIDEO_PROGRESS to mapOf("registrationName" to "onVideoProgress")
         )
     }
 }

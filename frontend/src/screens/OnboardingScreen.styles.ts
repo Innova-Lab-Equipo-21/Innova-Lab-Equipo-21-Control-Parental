@@ -5,10 +5,9 @@
 // Descripción: Estilos visuales para el flujo de onboarding (wizard de 3 pasos).
 // ==============================================================================
 
-import { Platform, StatusBar, StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
-const FULLSCREEN_TOP_INSET =
-  Platform.OS === 'android' ? (StatusBar.currentHeight ?? 24) + 16 : 54;
+const FULLSCREEN_TOP_INSET = Platform.OS === 'android' ? 16 : 54;
 
 export const styles = StyleSheet.create({
   safeArea: {
@@ -229,22 +228,95 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  fullscreenCornerButton: {
+  videoControlsBar: {
     position: 'absolute',
-    right: 12,
-    bottom: 12,
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    left: 10,
+    right: 10,
+    bottom: 10,
+    zIndex: 10,
+    elevation: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.35)',
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    gap: 8,
+  },
+  videoControlsBarFullscreen: {
+    left: 16,
+    right: 16,
+    bottom: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  videoControlIconButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  videoControlIconText: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  videoTimeLabel: {
+    color: '#F8FAFC',
+    fontSize: 12,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+    minWidth: 38,
+    flexShrink: 0,
+    includeFontPadding: false,
+    textAlign: 'center',
+  },
+  seekBarTouchArea: {
+    flex: 1,
+    height: 32,
+    justifyContent: 'center',
+  },
+  seekBarTrack: {
+    width: '100%',
+    height: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.3)',
+    overflow: 'hidden',
+  },
+  seekBarFill: {
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: '#007AFF',
+  },
+  seekBarThumb: {
+    position: 'absolute',
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2,
+    borderColor: '#007AFF',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.35,
+    shadowRadius: 2,
+    elevation: 3,
+  },
+  fullscreenCornerButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   fullscreenCornerIcon: {
     color: '#FFFFFF',
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '700',
   },
   fullscreenModalContainer: {
@@ -263,12 +335,14 @@ export const styles = StyleSheet.create({
     position: 'absolute',
     top: FULLSCREEN_TOP_INSET,
     right: 20,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
+    zIndex: 10,
+    elevation: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
     borderRadius: 20,
-    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    backgroundColor: 'rgba(0, 0, 0, 0.78)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.35)',
+    borderColor: 'rgba(255, 255, 255, 0.45)',
   },
   fullscreenCloseText: {
     color: '#FFFFFF',

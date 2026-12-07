@@ -178,14 +178,14 @@ tasks.register('copyReleaseApkToLanding') {
 // Automatización: Sincronización de videos locales hacia res/raw
 // ==============================================================================
 tasks.register('syncSplashVideoAsset') {
-    description = "Sincroniza apertura.mp4, hola_botito.mp4 y botito_bienvenida.mp4 hacia android/app/src/main/res/raw/"
+    description = "Sincroniza apertura.mp4, app_baprotegemas.mp4 y botito_bienvenida.mp4 hacia android/app/src/main/res/raw/"
     group = "ba-protege"
 
     doLast {
         def targetRawDir = file("${projectDir}/src/main/res/raw")
         targetRawDir.mkdirs()
 
-        ['apertura.mp4', 'hola_botito.mp4', 'botito_bienvenida.mp4'].each { videoFileName ->
+        ['apertura.mp4', 'app_baprotegemas.mp4', 'botito_bienvenida.mp4'].each { videoFileName ->
             def sourceVideo = file("${projectDir}/../../src/assets/videos/${videoFileName}")
             def targetVideo = file("${targetRawDir}/${videoFileName}")
 

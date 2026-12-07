@@ -20,16 +20,25 @@ export interface SplashVideoErrorEvent {
   message?: string;
 }
 
+export interface SplashVideoProgressEvent {
+  currentTimeMs: number;
+  durationMs: number;
+}
+
 export interface SplashVideoViewProps {
   resourceName: string;
   muted?: boolean;
   repeat?: boolean;
   paused?: boolean;
   resizeMode?: 'cover' | 'contain';
+  reportProgress?: boolean;
+  seekToMs?: number;
+  seekToken?: number;
   style?: StyleProp<ViewStyle>;
   onVideoReady?: () => void;
   onVideoEnd?: () => void;
   onVideoError?: (event: NativeSyntheticEvent<SplashVideoErrorEvent>) => void;
+  onVideoProgress?: (event: NativeSyntheticEvent<SplashVideoProgressEvent>) => void;
 }
 
 const NativeSplashVideoView =
